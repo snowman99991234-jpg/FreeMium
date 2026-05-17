@@ -1,0 +1,5883 @@
+if _G.I == true then return end
+wait()
+_G.I = true
+repeat wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local ContextActionService = game:GetService("ContextActionService")
+local CAS = game:GetService("ContextActionService")
+local Stats = game:GetService("Stats")
+local Lighting = game:GetService("Lighting")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local GuiService = game:GetService("GuiService")
+local SoundService = game:GetService("SoundService")
+local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
+
+local ServerStats = Stats.Network.ServerStatsItem
+
+local Player = Players.LocalPlayer
+local LocalPlayer = Player
+local PlayerGui = Player:WaitForChild("PlayerGui")
+local Mouse = Player:GetMouse()
+
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+
+local Alive = Workspace:FindFirstChild("Alive") or Workspace:WaitForChild("Alive")
+local Runtime = Workspace:FindFirstChild("Runtime")
+
+local Connections_Manager = {}
+local function safeGetPosition(object)
+    if not object then return nil end
+    
+    if not object.Parent then return nil end
+    
+    local success, position = pcall(function()
+        if object:IsA("Model") then
+            local primaryPart = object.PrimaryPart
+            return primaryPart and primaryPart.Position or nil
+        elseif object:IsA("BasePart") then
+            return object.Position
+        elseif object:IsA("Attachment") then
+            return object.WorldPosition
+        end
+        return nil
+    end)
+    
+    return success and position or nil
+end
+
+local function safeGetCharacter()
+    local char = LocalPlayer.Character
+    if not char or not char.Parent then return nil end
+    
+    local success = pcall(function()
+        return char:IsDescendantOf(workspace)
+    end)
+    
+    return success and char or nil
+end
+
+local function safeGetHumanoidRootPart()
+    local char = safeGetCharacter()
+    if not char then return nil end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp or not hrp.Parent then return nil end
+    
+    return hrp
+end
+
+local function safeGetDistance(pos1, pos2)
+    if not pos1 or not pos2 then return math.huge end
+    
+    local success, distance = pcall(function()
+        return (pos1 - pos2).Magnitude
+    end)
+    
+    return success and distance or math.huge
+end
+local Library = {}
+Library.__index = Library
+
+local function GetDevice()
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		return "Mobile"
+	elseif UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled then
+		return "Console"
+	else
+		return "PC"
+	end
+end
+
+local CurrentDevice = GetDevice()
+local IsMobile = CurrentDevice == "Mobile"
+
+local UIScale = IsMobile and 0.75 or 1
+local BaseSize = IsMobile and UDim2.new(0, 420, 0, 240) or UDim2.new(0, 560, 0, 320)
+
+local ThemeColors = {
+	Background = Color3.fromRGB(20, 20, 20),
+	BackgroundSecondary = Color3.fromRGB(25, 25, 25),
+	BackgroundTertiary = Color3.fromRGB(32, 32, 32),
+	Accent = Color3.fromRGB(150, 150, 150),
+	AccentDark = Color3.fromRGB(100, 100, 100),
+	Text = Color3.fromRGB(255, 255, 255),
+	TextDimmed = Color3.fromRGB(123, 123, 123),
+	TextDark = Color3.fromRGB(70, 70, 70),
+	Border = Color3.fromRGB(38, 38, 38),
+	Divider = Color3.fromRGB(45, 45, 45),
+	CheckboxActive = Color3.fromRGB(150, 150, 150),
+	CheckboxInactive = Color3.fromRGB(18, 18, 18),
+	CheckboxStroke = Color3.fromRGB(43, 43, 43),
+	SliderFill = Color3.fromRGB(150, 150, 150),
+	SliderBackground = Color3.fromRGB(18, 18, 18),
+	DropdownBackground = Color3.fromRGB(45, 45, 45),
+	TabSelected = Color3.fromRGB(32, 32, 32),
+	TabUnselected = Color3.fromRGB(22, 22, 22),
+	TabIndicator = Color3.fromRGB(255, 255, 255),
+	ModuleBackground = Color3.fromRGB(25, 25, 25),
+	ModuleStroke = Color3.fromRGB(43, 43, 43)
+}
+
+local TweenSettings = {
+	Fast = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Medium = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Slow = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Bounce = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+	Smooth = TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+	TabSwitch = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+	TextType = TweenInfo.new(0.03, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+	Acrylic = TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+}
+
+local FontSettings = {
+	Regular = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+	SemiBold = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold, Enum.FontStyle.Normal),
+	Bold = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal),
+	Italic = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.SemiBold, Enum.FontStyle.Italic)
+}
+
+local Icons = {
+	Checkmark = "rbxassetid://10709790644",
+	Dropdown = "rbxassetid://10709790948",
+	Tab = "rbxassetid://10734951847"
+}
+
+local Utilities = {}
+local Connections = {}
+
+function Utilities.Create(instanceType, properties)
+	local instance = Instance.new(instanceType)
+	for property, value in pairs(properties) do
+		if property ~= "Parent" then
+			instance[property] = value
+		end
+	end
+	if properties.Parent then
+		instance.Parent = properties.Parent
+	end
+	return instance
+end
+
+function Utilities.Tween(instance, tweenInfo, properties)
+	local tween = TweenService:Create(instance, tweenInfo, properties)
+	tween:Play()
+	return tween
+end
+
+function Utilities.AddCorner(instance, radius)
+	return Utilities.Create("UICorner", {
+		CornerRadius = UDim.new(0, (radius or 6) * UIScale),
+		Parent = instance
+	})
+end
+
+function Utilities.AddStroke(instance, color, thickness)
+	return Utilities.Create("UIStroke", {
+		Color = color or ThemeColors.Border,
+		Thickness = thickness or 1,
+		Parent = instance
+	})
+end
+
+function Utilities.AddPadding(instance, left, right, top, bottom)
+	return Utilities.Create("UIPadding", {
+		PaddingLeft = UDim.new(0, (left or 0) * UIScale),
+		PaddingRight = UDim.new(0, (right or 0) * UIScale),
+		PaddingTop = UDim.new(0, (top or 0) * UIScale),
+		PaddingBottom = UDim.new(0, (bottom or 0) * UIScale),
+		Parent = instance
+	})
+end
+
+function Utilities.AddListLayout(instance, padding, direction, horizontalAlignment, verticalAlignment)
+	return Utilities.Create("UIListLayout", {
+		Padding = UDim.new(0, (padding or 5) * UIScale),
+		FillDirection = direction or Enum.FillDirection.Vertical,
+		HorizontalAlignment = horizontalAlignment or Enum.HorizontalAlignment.Left,
+		VerticalAlignment = verticalAlignment or Enum.VerticalAlignment.Top,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = instance
+	})
+end
+
+function Utilities.AddAspectRatio(instance, ratio)
+	return Utilities.Create("UIAspectRatioConstraint", {
+		AspectRatio = ratio or 1,
+		Parent = instance
+	})
+end
+
+function Utilities.Clamp(value, min, max)
+	return math.max(min, math.min(max, value))
+end
+
+function Utilities.Round(value, decimals)
+	local mult = 10 ^ (decimals or 0)
+	return math.floor(value * mult + 0.5) / mult
+end
+
+function Utilities.Lerp(a, b, t)
+	return a + (b - a) * t
+end
+
+function Utilities.Map(value, inMin, inMax, outMin, outMax)
+	return (value - inMin) * (outMax - outMin) / (inMax - inMin) + outMin
+end
+
+function Utilities.TypeText(label, text, speed)
+	speed = speed or 0.03
+	label.Text = ""
+	for i = 1, #text do
+		label.Text = string.sub(text, 1, i)
+		task.wait(speed)
+	end
+end
+
+function Utilities.MakeDraggable(frame, dragHandle)
+	local dragging = false
+	local dragInput
+	local dragStart
+	local startPos
+
+	local function update(input)
+		local delta = input.Position - dragStart
+		Utilities.Tween(frame, TweenSettings.Fast, {
+			Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		})
+	end
+
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			update(input)
+		end
+	end)
+end
+
+local AcrylicBlur = {}
+AcrylicBlur.__index = AcrylicBlur
+
+local function GetOffset()
+	local viewportSizeY = workspace.CurrentCamera.ViewportSize.Y
+	return Utilities.Map(viewportSizeY, 0, 2560, 8, 56)
+end
+
+function AcrylicBlur.new(object)
+	local self = setmetatable({
+		_object = object,
+		_folder = nil,
+		_frame = nil,
+		_root = nil,
+		_connections = {}
+	}, AcrylicBlur)
+
+	self:Setup()
+	return self
+end
+
+function AcrylicBlur:CreateFolder()
+	local old = workspace.CurrentCamera:FindFirstChild("AcrylicBlur")
+	if old then Debris:AddItem(old, 0) end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "AcrylicBlur"
+	folder.Parent = workspace.CurrentCamera
+	self._folder = folder
+end
+
+function AcrylicBlur:CreateDepthOfField()
+	local dof = Lighting:FindFirstChild("AcrylicBlur") or Instance.new("DepthOfFieldEffect")
+	dof.Name = "AcrylicBlur"
+	dof.FarIntensity = 0
+	dof.FocusDistance = 0.05
+	dof.InFocusRadius = 0.1
+	dof.NearIntensity = 1
+	dof.Parent = Lighting
+
+	for _, effect in Lighting:GetChildren() do
+		if effect:IsA("DepthOfFieldEffect") and effect ~= dof then
+			self._connections[effect] = effect:GetPropertyChangedSignal("FarIntensity"):Connect(function()
+				effect.FarIntensity = 0
+			end)
+			effect.FarIntensity = 0
+		end
+	end
+end
+
+function AcrylicBlur:CreateFrame()
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(1, 0, 1, 0)
+	frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.BackgroundTransparency = 1
+	frame.Parent = self._object
+	self._frame = frame
+end
+
+function AcrylicBlur:CreateRoot()
+	local part = Instance.new("Part")
+	part.Name = "Root"
+	part.Color = Color3.new(0, 0, 0)
+	part.Material = Enum.Material.Glass
+	part.Size = Vector3.new(1, 1, 0)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 0.98
+	part.Parent = self._folder
+
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Brick
+	mesh.Offset = Vector3.new(0, 0, -0.000001)
+	mesh.Parent = part
+
+	self._root = part
+end
+
+function AcrylicBlur:Render(distance)
+	distance = distance or 0.001
+
+	local positions = { top_left = Vector2.new(), top_right = Vector2.new(), bottom_right = Vector2.new() }
+
+	local function UpdatePositions(size, position)
+		positions.top_left = position
+		positions.top_right = position + Vector2.new(size.X, 0)
+		positions.bottom_right = position + size
+	end
+
+	local function Update()
+		local tl = positions.top_left
+		local tr = positions.top_right
+		local br = positions.bottom_right
+
+		local cam = workspace.CurrentCamera
+		local tl3D = cam:ScreenPointToRay(tl.X, tl.Y).Origin + cam:ScreenPointToRay(tl.X, tl.Y).Direction * distance
+		local tr3D = cam:ScreenPointToRay(tr.X, tr.Y).Origin + cam:ScreenPointToRay(tr.X, tr.Y).Direction * distance
+		local br3D = cam:ScreenPointToRay(br.X, br.Y).Origin + cam:ScreenPointToRay(br.X, br.Y).Direction * distance
+
+		local width = (tr3D - tl3D).Magnitude
+		local height = (br3D - tr3D).Magnitude
+
+		if not self._root then return end
+
+		self._root.CFrame = CFrame.fromMatrix((tl3D + br3D) / 2, cam.CFrame.XVector, cam.CFrame.YVector, cam.CFrame.ZVector)
+		self._root.Mesh.Scale = Vector3.new(width, height, 0)
+	end
+
+	local function OnChange()
+		local offset = GetOffset()
+		local size = self._frame.AbsoluteSize - Vector2.new(offset, offset)
+		local position = self._frame.AbsolutePosition + Vector2.new(offset / 2, offset / 2)
+		UpdatePositions(size, position)
+		task.spawn(Update)
+	end
+
+	self._connections.cframe = workspace.CurrentCamera:GetPropertyChangedSignal("CFrame"):Connect(Update)
+	self._connections.viewport = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(Update)
+	self._connections.fov = workspace.CurrentCamera:GetPropertyChangedSignal("FieldOfView"):Connect(Update)
+	self._connections.pos = self._frame:GetPropertyChangedSignal("AbsolutePosition"):Connect(OnChange)
+	self._connections.size = self._frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(OnChange)
+
+	task.spawn(Update)
+end
+
+function AcrylicBlur:CheckQuality()
+	local settings = UserSettings().GameSettings
+	local quality = settings.SavedQualityLevel.Value
+
+	local function SetVisible(visible)
+		if self._root then
+			self._root.Transparency = visible and 0.98 or 1
+		end
+	end
+
+	SetVisible(quality >= 8)
+
+	self._connections.quality = settings:GetPropertyChangedSignal("SavedQualityLevel"):Connect(function()
+		SetVisible(settings.SavedQualityLevel.Value >= 8)
+	end)
+end
+
+function AcrylicBlur:Setup()
+	self:CreateDepthOfField()
+	self:CreateFolder()
+	self:CreateRoot()
+	self:CreateFrame()
+	self:Render(0.001)
+	self:CheckQuality()
+end
+
+function AcrylicBlur:Destroy()
+	if self._folder then self._folder:Destroy() end
+	for _, conn in pairs(self._connections) do
+		if typeof(conn) == "RBXScriptConnection" then conn:Disconnect() end
+	end
+	self._connections = {}
+end
+
+local Window = {}
+Window.__index = Window
+
+function Library.new(config)
+	local self = setmetatable({}, Library)
+
+	self.Config = {
+		Title = config.Title or "67_",
+		Size = config.Size or BaseSize,
+		Position = config.Position or UDim2.new(0.5, -BaseSize.X.Offset/2, 0.5, -BaseSize.Y.Offset/2),
+		Theme = config.Theme or ThemeColors,
+		Keybind = config.Keybind or Enum.KeyCode.RightShift
+	}
+
+	self.Tabs = {}
+	self.CurrentTab = nil
+	self.Visible = true
+	self.Connections = {}
+	self.Flags = {}
+	self.Device = CurrentDevice
+	self.IsMobile = IsMobile
+	self.Acrylic = nil
+
+	self:Initialize()
+
+	return self
+end
+
+function Library:Initialize()
+	self.ScreenGui = Utilities.Create("ScreenGui", {
+		Name = "ScreenGui",
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ResetOnSpawn = false,
+		Parent = PlayerGui
+	})
+
+	self.MainFrame = Utilities.Create("Frame", {
+		Name = "main",
+		BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+		BackgroundTransparency = 0.03,
+		Position = self.Config.Position,
+		Size = self.Config.Size,
+		BorderColor3 = Color3.fromRGB(13, 13, 13),
+		BorderSizePixel = 0,
+		ClipsDescendants = false,
+		Parent = self.ScreenGui
+	})
+	Utilities.AddCorner(self.MainFrame)
+	Utilities.AddStroke(self.MainFrame, Color3.fromRGB(38, 38, 38), 1)
+
+	self.Acrylic = AcrylicBlur.new(self.MainFrame)
+
+	Utilities.Create("UIPadding", {
+		Name = "UIPadding",
+		Parent = self.MainFrame
+	})
+
+	self:CreateTitleBar()
+	self:CreateTabContainer()
+	self:CreateDivider()
+	self:CreateContentContainer()
+	self:SetupKeybind()
+
+	Utilities.MakeDraggable(self.MainFrame, self.TitleBar)
+end
+
+function Library:CreateTitleBar()
+	self.TitleBar = Utilities.Create("Frame", {
+		Name = "TitleBar",
+		BackgroundColor3 = Color3.fromRGB(20, 20, 20),
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 31 * UIScale),
+		BorderSizePixel = 0,
+		Parent = self.MainFrame
+	})
+
+	self.TitleLabel = Utilities.Create("TextLabel", {
+		Name = "Title",
+		FontFace = FontSettings.Italic,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		Text = self.Config.Title,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0.0591, 0, 0.025, 0),
+		BorderSizePixel = 0,
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		TextSize = 14 * UIScale,
+		Size = UDim2.new(0, 55 * UIScale, 0, 17 * UIScale),
+		Parent = self.MainFrame
+	})
+
+	Utilities.Create("UIPadding", {
+		Name = "UIPadding",
+		PaddingRight = UDim.new(0, 15 * UIScale),
+		Parent = self.TitleLabel
+	})
+
+	self.TitleIcon = Utilities.Create("ImageLabel", {
+		Name = "ImageLabel",
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		Image = "rbxassetid://124323679837958",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(-0.56, 0, -0.4, 0),
+		BorderSizePixel = 0,
+		Size = UDim2.new(0, 30 * UIScale, 0, 30 * UIScale),
+		Parent = self.TitleLabel
+	})
+end
+
+function Library:CreateTabContainer()
+	self.TabContainer = Utilities.Create("ScrollingFrame", {
+		Name = "TabScrollFrame",
+		ScrollBarImageColor3 = Color3.fromRGB(60, 60, 60),
+		ScrollBarImageTransparency = 0.5,
+		Active = true,
+		ScrollBarThickness = 3 * UIScale,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 0, 0.097, 0),
+		Size = UDim2.new(0, 173 * UIScale, 0, 286 * UIScale),
+		BorderColor3 = Color3.fromRGB(20, 20, 20),
+		BorderSizePixel = 0,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ElasticBehavior = Enum.ElasticBehavior.Always,
+		Parent = self.MainFrame
+	})
+
+	Utilities.AddPadding(self.TabContainer, 9, 12, 12, 12)
+	Utilities.AddListLayout(self.TabContainer, 6)
+end
+
+function Library:CreateDivider()
+	self.Divider = Utilities.Create("Frame", {
+		Name = "Frame",
+		BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+		Position = UDim2.new(0.327, 0, 0, 0),
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		BorderSizePixel = 0,
+		Size = UDim2.new(0, 1, 1, 0),
+		Parent = self.MainFrame
+	})
+end
+
+function Library:CreateContentContainer()
+	self.ContentContainer = Utilities.Create("ScrollingFrame", {
+		Name = "ContentScrollingFrame",
+		ScrollBarImageColor3 = Color3.fromRGB(60, 60, 60),
+		ScrollBarImageTransparency = 0.5,
+		Active = true,
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		ScrollBarThickness = 3 * UIScale,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0.329, 0, 0.00313, 0),
+		Size = UDim2.new(0, 375 * UIScale, 0, 319 * UIScale),
+		BorderSizePixel = 0,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ElasticBehavior = Enum.ElasticBehavior.Always,
+		Parent = self.MainFrame
+	})
+
+	Utilities.AddPadding(self.ContentContainer, 12, 12, 8, 12)
+end
+
+
+
+function Library:SetupKeybind()
+	if not IsMobile then
+		local connection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+			if gameProcessed then return end
+			if input.KeyCode == self.Config.Keybind then
+				self:Toggle()
+			end
+		end)
+		table.insert(self.Connections, connection)
+	end
+end
+
+function Library:Toggle()
+	self.Visible = not self.Visible
+
+	if self.Visible then
+		self.MainFrame.Visible = true
+		Utilities.Tween(self.MainFrame, TweenSettings.Bounce, {
+			Size = self.Config.Size
+		})
+	else
+		Utilities.Tween(self.MainFrame, TweenSettings.Fast, {
+			Size = UDim2.new(0, self.Config.Size.X.Offset, 0, 0)
+		}).Completed:Connect(function()
+			if not self.Visible then
+				self.MainFrame.Visible = false
+			end
+		end)
+	end
+end
+
+function Library:CreateTab(config)
+	local tab = setmetatable({}, Window)
+
+	tab.Name = config.Name or "Tab"
+	tab.Icon = config.Icon or Icons.Tab
+	tab.Library = self
+	tab.Modules = {}
+	tab.Elements = {}
+	tab.Selected = false
+
+	tab.TabButton = Utilities.Create("Frame", {
+		Name = tab.Name .. "_Tab",
+		BackgroundColor3 = Color3.fromRGB(22, 22, 22),
+		BackgroundTransparency = 0.03,
+		Size = UDim2.new(0, 152 * UIScale, 0, 35 * UIScale),
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		BorderSizePixel = 0,
+		Parent = self.TabContainer
+	})
+	Utilities.AddCorner(tab.TabButton)
+
+	tab.Indicator = Utilities.Create("Frame", {
+		Name = "Indicator",
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		Position = UDim2.new(0, 0, 0.2, 0),
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		BorderSizePixel = 0,
+		Size = UDim2.new(0, 3 * UIScale, 0, 20 * UIScale),
+		Visible = false,
+		Parent = tab.TabButton
+	})
+	Utilities.AddCorner(tab.Indicator, 7)
+
+	tab.TabIcon = Utilities.Create("ImageLabel", {
+		Name = "TabIcon",
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		Image = tab.Icon,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0.0685, 0, 0.257, 0),
+		BorderSizePixel = 0,
+		Size = UDim2.new(0, 17 * UIScale, 0, 17 * UIScale),
+		ImageColor3 = Color3.fromRGB(99, 99, 99),
+		Parent = tab.TabButton
+	})
+	Utilities.AddAspectRatio(tab.TabIcon)
+
+	tab.TabLabel = Utilities.Create("TextLabel", {
+		Name = "TabName",
+		FontFace = FontSettings.SemiBold,
+		TextColor3 = Color3.fromRGB(99, 99, 99),
+		Text = tab.Name,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0.0197, 0, 0.314, 0),
+		BorderSizePixel = 0,
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		TextSize = 12 * UIScale,
+		Size = UDim2.new(0, 105 * UIScale, 0, 13 * UIScale),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = tab.TabButton
+	})
+
+	Utilities.Create("UIPadding", {
+		PaddingLeft = UDim.new(0, 32 * UIScale),
+		Parent = tab.TabLabel
+	})
+
+	tab.TabClickRegion = Utilities.Create("TextButton", {
+		Name = "ClickRegion",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, 0),
+		Text = "",
+		Parent = tab.TabButton
+	})
+
+	tab.ContentFrame = Utilities.Create("Frame", {
+		Name = tab.Name .. "_Content",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		Parent = self.ContentContainer
+	})
+
+	tab.LeftColumn = Utilities.Create("Frame", {
+		Name = "LeftColumn",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.new(0, 170 * UIScale, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = tab.ContentFrame
+	})
+	Utilities.AddListLayout(tab.LeftColumn, 10)
+
+	tab.RightColumn = Utilities.Create("Frame", {
+		Name = "RightColumn",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 180 * UIScale, 0, 0),
+		Size = UDim2.new(0, 170 * UIScale, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = tab.ContentFrame
+	})
+	Utilities.AddListLayout(tab.RightColumn, 10)
+
+	tab.TabClickRegion.MouseButton1Click:Connect(function()
+		self:SelectTab(tab)
+	end)
+
+	tab.TabClickRegion.MouseEnter:Connect(function()
+		if not tab.Selected then
+			Utilities.Tween(tab.TabButton, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+			})
+		end
+	end)
+
+	tab.TabClickRegion.MouseLeave:Connect(function()
+		if not tab.Selected then
+			Utilities.Tween(tab.TabButton, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+			})
+		end
+	end)
+
+	table.insert(self.Tabs, tab)
+
+	if #self.Tabs == 1 then
+		self:SelectTab(tab)
+	end
+
+	return tab
+end
+
+function Library:SelectTab(tab)
+	local previousTab = self.CurrentTab
+
+	if previousTab and previousTab ~= tab then
+		previousTab.Selected = false
+
+		previousTab.ContentFrame.Visible = false
+
+		Utilities.Tween(previousTab.Indicator, TweenSettings.TabSwitch, {
+			Size = UDim2.new(0, 3 * UIScale, 0, 0),
+			Position = UDim2.new(0, 0, 0.5, 0)
+		}).Completed:Connect(function()
+			if not previousTab.Selected then
+				previousTab.Indicator.Visible = false
+			end
+		end)
+
+		Utilities.Tween(previousTab.TabButton, TweenSettings.TabSwitch, {
+			BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+		})
+		Utilities.Tween(previousTab.TabIcon, TweenSettings.TabSwitch, {
+			ImageColor3 = Color3.fromRGB(99, 99, 99)
+		})
+		Utilities.Tween(previousTab.TabLabel, TweenSettings.TabSwitch, {
+			TextColor3 = Color3.fromRGB(99, 99, 99)
+		})
+	end
+
+	tab.Selected = true
+	tab.Indicator.Visible = true
+	tab.Indicator.Size = UDim2.new(0, 3 * UIScale, 0, 0)
+	tab.Indicator.Position = UDim2.new(0, 0, 0.5, 0)
+	tab.ContentFrame.Visible = true
+	self.CurrentTab = tab
+
+	Utilities.Tween(tab.Indicator, TweenSettings.Bounce, {
+		Size = UDim2.new(0, 3 * UIScale, 0, 20 * UIScale),
+		Position = UDim2.new(0, 0, 0.2, 0)
+	})
+
+	Utilities.Tween(tab.TabButton, TweenSettings.TabSwitch, {
+		BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+	})
+	Utilities.Tween(tab.TabIcon, TweenSettings.TabSwitch, {
+		ImageColor3 = Color3.fromRGB(255, 255, 255)
+	})
+	Utilities.Tween(tab.TabLabel, TweenSettings.TabSwitch, {
+		TextColor3 = Color3.fromRGB(255, 255, 255)
+	})
+end
+
+function Window:CreateModule(config)
+	local module = {}
+
+	module.Name = config.Name or "Module"
+	module.Side = config.Side or "Left"
+	module.Tab = self
+	module.Elements = {}
+	module.ElementCount = 0
+
+	local parent = module.Side == "Left" and self.LeftColumn or self.RightColumn
+
+	module.Frame = Utilities.Create("Frame", {
+		Name = module.Name .. "_Module",
+		BackgroundColor3 = Color3.fromRGB(25, 25, 25),
+		BackgroundTransparency = 0.03,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		BorderSizePixel = 0,
+		ClipsDescendants = false,
+		Parent = parent
+	})
+	Utilities.AddCorner(module.Frame)
+	Utilities.AddStroke(module.Frame, Color3.fromRGB(43, 43, 43), 1)
+
+	module.Title = Utilities.Create("TextLabel", {
+		Name = "ModuleName",
+		FontFace = FontSettings.SemiBold,
+		TextColor3 = Color3.fromRGB(70, 70, 70),
+		Text = module.Name:upper(),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 0, 0, 0),
+		BorderSizePixel = 0,
+		BorderColor3 = Color3.fromRGB(0, 0, 0),
+		TextSize = 14 * UIScale,
+		Size = UDim2.new(1, 0, 0, 32 * UIScale),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = module.Frame
+	})
+
+	Utilities.Create("UIPadding", {
+		PaddingLeft = UDim.new(0, 10 * UIScale),
+		Parent = module.Title
+	})
+
+	module.ContentHolder = Utilities.Create("Frame", {
+		Name = "ContentHolder",
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 0, 0, 32 * UIScale),
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		ClipsDescendants = false,
+		Parent = module.Frame
+	})
+	Utilities.AddListLayout(module.ContentHolder, 8)
+	Utilities.AddPadding(module.ContentHolder, 10, 10, 0, 10)
+
+	function module:UpdateSize()
+	end
+
+	function module:AddCheckbox(checkboxConfig)
+		local checkbox = {}
+		checkbox.Name = checkboxConfig.Name or "Checkbox"
+		checkbox.Default = checkboxConfig.Default or false
+		checkbox.Callback = checkboxConfig.Callback or function() end
+		checkbox.Flag = checkboxConfig.Flag
+		checkbox.Value = checkbox.Default
+
+		checkbox.Container = Utilities.Create("Frame", {
+			Name = checkbox.Name .. "_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 22 * UIScale),
+			Parent = self.ContentHolder
+		})
+
+		checkbox.Label = Utilities.Create("TextLabel", {
+			Name = "Label",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = checkbox.Name,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 13 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, -32 * UIScale, 1, 0),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Parent = checkbox.Container
+		})
+
+		checkbox.Box = Utilities.Create("Frame", {
+			Name = "Box",
+			BackgroundColor3 = checkbox.Value and Color3.fromRGB(150, 150, 150) or Color3.fromRGB(18, 18, 18),
+			BackgroundTransparency = 0.03,
+			Position = UDim2.new(1, -22 * UIScale, 0.5, -9 * UIScale),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 18 * UIScale, 0, 18 * UIScale),
+			Parent = checkbox.Container
+		})
+		Utilities.AddCorner(checkbox.Box, 5)
+		Utilities.AddStroke(checkbox.Box, Color3.fromRGB(43, 43, 43), 2)
+
+		checkbox.Checkmark = Utilities.Create("ImageLabel", {
+			Name = "Checkmark",
+			ImageColor3 = Color3.fromRGB(16, 16, 16),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			Image = Icons.Checkmark,
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0.5, -6 * UIScale, 0.5, -6 * UIScale),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 12 * UIScale, 0, 12 * UIScale),
+			ImageTransparency = checkbox.Value and 0 or 1,
+			Parent = checkbox.Box
+		})
+
+		checkbox.Button = Utilities.Create("TextButton", {
+			Name = "Button",
+			FontFace = FontSettings.Regular,
+			TextColor3 = Color3.fromRGB(0, 0, 0),
+			Text = "",
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			TextSize = 14 * UIScale,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 1, 0),
+			Parent = checkbox.Container
+		})
+
+		function checkbox:SetValue(value)
+			self.Value = value
+
+			if self.Value then
+				Utilities.Tween(self.Box, TweenSettings.Bounce, {
+					BackgroundColor3 = Color3.fromRGB(150, 150, 150)
+				})
+				Utilities.Tween(self.Checkmark, TweenSettings.Fast, {
+					ImageTransparency = 0
+				})
+			else
+				Utilities.Tween(self.Box, TweenSettings.Fast, {
+					BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+				})
+				Utilities.Tween(self.Checkmark, TweenSettings.Fast, {
+					ImageTransparency = 1
+				})
+			end
+
+			if self.Flag and self.Tab and self.Tab.Library then
+				self.Tab.Library.Flags[self.Flag] = self.Value
+			end
+
+			self.Callback(self.Value)
+		end
+
+		checkbox.Button.MouseButton1Click:Connect(function()
+			checkbox:SetValue(not checkbox.Value)
+		end)
+
+		checkbox.Button.MouseEnter:Connect(function()
+			Utilities.Tween(checkbox.Box, TweenSettings.Fast, {
+				BackgroundColor3 = checkbox.Value and Color3.fromRGB(170, 170, 170) or Color3.fromRGB(35, 35, 35)
+			})
+		end)
+
+		checkbox.Button.MouseLeave:Connect(function()
+			Utilities.Tween(checkbox.Box, TweenSettings.Fast, {
+				BackgroundColor3 = checkbox.Value and Color3.fromRGB(150, 150, 150) or Color3.fromRGB(18, 18, 18)
+			})
+		end)
+
+		checkbox.Tab = self.Tab
+		if checkbox.Flag and self.Tab.Library then
+			self.Tab.Library.Flags[checkbox.Flag] = checkbox.Value
+		end
+
+		table.insert(self.Elements, checkbox)
+
+		return checkbox
+	end
+
+	function module:AddSlider(sliderConfig)
+		local slider = {}
+		slider.Name = sliderConfig.Name or "Slider"
+		slider.Min = sliderConfig.Min or 0
+		slider.Max = sliderConfig.Max or 100
+		slider.Default = sliderConfig.Default or slider.Min
+		slider.Increment = sliderConfig.Increment or 1
+		slider.Callback = sliderConfig.Callback or function() end
+		slider.Flag = sliderConfig.Flag
+		slider.Value = slider.Default
+		slider.Dragging = false
+
+		slider.Container = Utilities.Create("Frame", {
+			Name = slider.Name .. "_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 36 * UIScale),
+			Parent = self.ContentHolder
+		})
+
+		slider.Label = Utilities.Create("TextLabel", {
+			Name = "Label",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = slider.Name,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 13 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(0.6, 0, 0, 20 * UIScale),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Parent = slider.Container
+		})
+
+		slider.ValueLabel = Utilities.Create("TextLabel", {
+			Name = "ValueLabel",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = tostring(slider.Value),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0.6, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 13 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Size = UDim2.new(0.4, 0, 0, 20 * UIScale),
+			Parent = slider.Container
+		})
+
+		slider.SliderBar = Utilities.Create("Frame", {
+			Name = "SliderBar",
+			BackgroundColor3 = Color3.fromRGB(18, 18, 18),
+			Position = UDim2.new(0, 0, 0, 24 * UIScale),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 4 * UIScale),
+			Parent = slider.Container
+		})
+		Utilities.AddCorner(slider.SliderBar)
+
+		local initialPercent = (slider.Value - slider.Min) / (slider.Max - slider.Min)
+
+		slider.Fill = Utilities.Create("Frame", {
+			Name = "Fill",
+			BackgroundTransparency = 0.03,
+			BackgroundColor3 = Color3.fromRGB(150, 150, 150),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(initialPercent, 0, 1, 0),
+			Parent = slider.SliderBar
+		})
+		Utilities.AddCorner(slider.Fill)
+
+		slider.SliderButton = Utilities.Create("TextButton", {
+			Name = "SliderButton",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, 10 * UIScale),
+			Position = UDim2.new(0, 0, 0, -5 * UIScale),
+			Text = "",
+			Parent = slider.SliderBar
+		})
+
+		function slider:SetValue(value)
+			value = Utilities.Clamp(value, self.Min, self.Max)
+			value = Utilities.Round(value / self.Increment) * self.Increment
+			self.Value = value
+
+			local percent = (value - self.Min) / (self.Max - self.Min)
+			Utilities.Tween(self.Fill, TweenSettings.Fast, {
+				Size = UDim2.new(percent, 0, 1, 0)
+			})
+
+			self.ValueLabel.Text = tostring(value)
+
+			if self.Flag and self.Tab and self.Tab.Library then
+				self.Tab.Library.Flags[self.Flag] = self.Value
+			end
+
+			self.Callback(self.Value)
+		end
+
+		slider.SliderButton.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				slider.Dragging = true
+			end
+		end)
+
+		slider.SliderButton.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				slider.Dragging = false
+			end
+		end)
+
+		local sliderConnection = UserInputService.InputChanged:Connect(function(input)
+			if slider.Dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local sliderBar = slider.SliderBar
+				local percent = Utilities.Clamp((input.Position.X - sliderBar.AbsolutePosition.X) / sliderBar.AbsoluteSize.X, 0, 1)
+				local value = Utilities.Lerp(slider.Min, slider.Max, percent)
+				slider:SetValue(value)
+			end
+		end)
+
+		local sliderEndConnection = UserInputService.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				slider.Dragging = false
+			end
+		end)
+
+		slider.Tab = self.Tab
+		if slider.Flag and self.Tab.Library then
+			self.Tab.Library.Flags[slider.Flag] = slider.Value
+		end
+
+		table.insert(self.Elements, slider)
+
+		return slider
+	end
+
+	function module:AddDropdown(dropdownConfig)
+    local dropdown = {}
+    dropdown.Name = dropdownConfig.Name or "Dropdown"
+    dropdown.Options = dropdownConfig.Options or {}
+    dropdown.Default = dropdownConfig.Default or (dropdown.Options[1] or "")
+    dropdown.Callback = dropdownConfig.Callback or function() end
+    dropdown.Flag = dropdownConfig.Flag
+    dropdown.Value = dropdown.Default
+    dropdown.Open = false
+
+    dropdown.Container = Utilities.Create("Frame", {
+        Name = dropdown.Name .. "_Container",
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 50 * UIScale),
+        ClipsDescendants = false,
+        ZIndex = 50,
+        Parent = self.ContentHolder
+    })
+
+    dropdown.Label = Utilities.Create("TextLabel", {
+        Name = "Label",
+        FontFace = FontSettings.SemiBold,
+        TextColor3 = Color3.fromRGB(123, 123, 123),
+        Text = dropdown.Name,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 0, 0, 0),
+        BorderSizePixel = 0,
+        BorderColor3 = Color3.fromRGB(0, 0, 0),
+        TextSize = 14 * UIScale,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Size = UDim2.new(1, 0, 0, 22 * UIScale),
+        ZIndex = 50,
+        Parent = dropdown.Container
+    })
+
+    Utilities.Create("UIPadding", {
+        PaddingLeft = UDim.new(0, 6 * UIScale),
+        Parent = dropdown.Label
+    })
+
+    dropdown.DropdownButton = Utilities.Create("Frame", {
+        Name = "DropdownButton",
+        BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+        BackgroundTransparency = 0.03,
+        Position = UDim2.new(0, 0, 0, 24 * UIScale),
+        BorderColor3 = Color3.fromRGB(0, 0, 0),
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 0, 24 * UIScale),
+        ZIndex = 100,
+        Parent = dropdown.Container
+    })
+    Utilities.AddCorner(dropdown.DropdownButton, 5)
+
+    dropdown.SelectedLabel = Utilities.Create("TextLabel", {
+        Name = "SelectedLabel",
+        FontFace = FontSettings.SemiBold,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Text = dropdown.Value,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 8 * UIScale, 0, 0),
+        BorderSizePixel = 0,
+        BorderColor3 = Color3.fromRGB(0, 0, 0),
+        TextSize = 12 * UIScale,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Size = UDim2.new(1, -30 * UIScale, 1, 0),
+        ZIndex = 101,
+        Parent = dropdown.DropdownButton
+    })
+
+    dropdown.Arrow = Utilities.Create("ImageLabel", {
+        Name = "Arrow",
+        ImageColor3 = Color3.fromRGB(123, 123, 123),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        Image = Icons.Dropdown,
+        BackgroundTransparency = 1,
+        Position = UDim2.new(1, -20 * UIScale, 0.5, -6 * UIScale),
+        BorderColor3 = Color3.fromRGB(0, 0, 0),
+        BorderSizePixel = 0,
+        Size = UDim2.new(0, 12 * UIScale, 0, 12 * UIScale),
+        ZIndex = 101,
+        Parent = dropdown.DropdownButton
+    })
+
+    dropdown.ClickButton = Utilities.Create("TextButton", {
+        Name = "ClickButton",
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 1, 0),
+        Text = "",
+        ZIndex = 102,
+        Parent = dropdown.DropdownButton
+    })
+
+    
+    dropdown.OptionsScrollingFrame = Utilities.Create("ScrollingFrame", {
+        Name = "OptionsScrollingFrame",
+        BackgroundColor3 = Color3.fromRGB(35, 35, 35),
+        Position = UDim2.new(0, 0, 1, 4 * UIScale),
+        BorderColor3 = Color3.fromRGB(0, 0, 0),
+        BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 0, 0),
+        ClipsDescendants = true,
+        Visible = false,
+        ZIndex = 150,
+        ScrollBarImageColor3 = Color3.fromRGB(60, 60, 60),
+        ScrollBarThickness = 3 * UIScale,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        Parent = dropdown.DropdownButton
+    })
+    Utilities.AddCorner(dropdown.OptionsScrollingFrame, 5)
+    Utilities.AddStroke(dropdown.OptionsScrollingFrame, Color3.fromRGB(50, 50, 50), 1)
+
+    dropdown.OptionsHolder = Utilities.Create("Frame", {
+        Name = "OptionsHolder",
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        ZIndex = 151,
+        Parent = dropdown.OptionsScrollingFrame
+    })
+    Utilities.AddListLayout(dropdown.OptionsHolder, 2)
+    Utilities.AddPadding(dropdown.OptionsHolder, 4, 4, 4, 4)
+
+    
+    local maxDropdownHeight = 200 * UIScale 
+    local optionHeight = 22 * UIScale + 2 
+
+    for _, option in ipairs(dropdown.Options) do
+        local optionButton = Utilities.Create("TextButton", {
+            Name = option .. "_Option",
+            FontFace = FontSettings.SemiBold,
+            TextColor3 = Color3.fromRGB(200, 200, 200),
+            Text = option,
+            BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 22 * UIScale),
+            TextSize = 12 * UIScale,
+            BorderSizePixel = 0,
+            ZIndex = 152,
+            Parent = dropdown.OptionsHolder
+        })
+        Utilities.AddCorner(optionButton, 4)
+
+        optionButton.MouseEnter:Connect(function()
+            Utilities.Tween(optionButton, TweenSettings.Fast, {
+                BackgroundTransparency = 0.03
+            })
+        end)
+
+        optionButton.MouseLeave:Connect(function()
+            Utilities.Tween(optionButton, TweenSettings.Fast, {
+                BackgroundTransparency = 1
+            })
+        end)
+
+        optionButton.MouseButton1Click:Connect(function()
+            dropdown:SetValue(option)
+            dropdown:Toggle()
+        end)
+    end
+
+    function dropdown:SetValue(value)
+        self.Value = value
+        self.SelectedLabel.Text = value
+
+        if self.Flag and self.Tab and self.Tab.Library then
+            self.Tab.Library.Flags[self.Flag] = self.Value
+        end
+
+        self.Callback(self.Value)
+    end
+
+    function dropdown:Toggle()
+        self.Open = not self.Open
+
+        if self.Open then
+            self.OptionsScrollingFrame.Visible = true
+            
+            
+            local totalOptions = #self.Options
+            local totalHeight = (totalOptions * optionHeight) + 8 * UIScale
+            
+            
+            local finalHeight = math.min(totalHeight, maxDropdownHeight)
+            
+            
+            self.OptionsScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, totalOptions * optionHeight + 8 * UIScale)
+            
+            
+            Utilities.Tween(self.OptionsScrollingFrame, TweenSettings.Bounce, {
+                Size = UDim2.new(1, 0, 0, finalHeight)
+            })
+            Utilities.Tween(self.Arrow, TweenSettings.Fast, {
+                Rotation = 180
+            })
+        else
+            Utilities.Tween(self.OptionsScrollingFrame, TweenSettings.Fast, {
+                Size = UDim2.new(1, 0, 0, 0)
+            }).Completed:Connect(function()
+                if not self.Open then
+                    self.OptionsScrollingFrame.Visible = false
+                end
+            end)
+            Utilities.Tween(self.Arrow, TweenSettings.Fast, {
+                Rotation = 0
+            })
+        end
+    end
+
+    dropdown.ClickButton.MouseButton1Click:Connect(function()
+        dropdown:Toggle()
+    end)
+
+    dropdown.ClickButton.MouseEnter:Connect(function()
+        Utilities.Tween(dropdown.DropdownButton, TweenSettings.Fast, {
+            BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+        })
+    end)
+
+    dropdown.ClickButton.MouseLeave:Connect(function()
+        Utilities.Tween(dropdown.DropdownButton, TweenSettings.Fast, {
+            BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+        })
+    end)
+
+    dropdown.Tab = self.Tab
+    if dropdown.Flag and self.Tab.Library then
+        self.Tab.Library.Flags[dropdown.Flag] = dropdown.Value
+    end
+
+    table.insert(self.Elements, dropdown)
+    self:UpdateSize()
+
+    return dropdown
+end
+	function module:AddButton(buttonConfig)
+		local button = {}
+		button.Name = buttonConfig.Name or "Button"
+		button.Callback = buttonConfig.Callback or function() end
+
+		button.Container = Utilities.Create("Frame", {
+			Name = button.Name .. "_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 28 * UIScale),
+			Parent = self.ContentHolder
+		})
+
+		button.Button = Utilities.Create("TextButton", {
+			Name = "Button",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(255, 255, 255),
+			Text = button.Name,
+			BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+			BackgroundTransparency = 0.03,
+			Size = UDim2.new(1, 0, 1, 0),
+			TextSize = 12 * UIScale,
+			BorderSizePixel = 0,
+			Parent = button.Container
+		})
+		Utilities.AddCorner(button.Button, 5)
+
+		button.Button.MouseButton1Click:Connect(function()
+			button.Callback()
+			Utilities.Tween(button.Button, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(150, 150, 150)
+			})
+			task.delay(0.1, function()
+				Utilities.Tween(button.Button, TweenSettings.Fast, {
+					BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+				})
+			end)
+		end)
+
+		button.Button.MouseEnter:Connect(function()
+			Utilities.Tween(button.Button, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+			})
+		end)
+
+		button.Button.MouseLeave:Connect(function()
+			Utilities.Tween(button.Button, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+			})
+		end)
+
+		table.insert(self.Elements, button)
+		self:UpdateSize()
+
+		return button
+	end
+
+	function Library:Destroy()
+		for _, connection in ipairs(self.Connections) do
+			connection:Disconnect()
+		end
+
+		for _, connection in ipairs(Connections) do
+			connection:Disconnect()
+		end
+
+		if self.Acrylic then
+			self.Acrylic:Destroy()
+		end
+
+		if self.ScreenGui then
+			self.ScreenGui:Destroy()
+		end
+	end
+
+	function module:AddTextbox(textboxConfig)
+		local textbox = {}
+		textbox.Name = textboxConfig.Name or "Textbox"
+		textbox.Default = textboxConfig.Default or ""
+		textbox.Placeholder = textboxConfig.Placeholder or "Enter text..."
+		textbox.Callback = textboxConfig.Callback or function() end
+		textbox.Flag = textboxConfig.Flag
+		textbox.Value = textbox.Default
+
+		textbox.Container = Utilities.Create("Frame", {
+			Name = textbox.Name .. "_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 50 * UIScale),
+			Parent = self.ContentHolder
+		})
+
+		textbox.Label = Utilities.Create("TextLabel", {
+			Name = "Label",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = textbox.Name,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 14 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, 0, 0, 22 * UIScale),
+			Parent = textbox.Container
+		})
+
+		Utilities.Create("UIPadding", {
+			PaddingLeft = UDim.new(0, 6 * UIScale),
+			Parent = textbox.Label
+		})
+
+		textbox.InputFrame = Utilities.Create("Frame", {
+			Name = "InputFrame",
+			BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+			BackgroundTransparency = 0.03,
+			Position = UDim2.new(0, 0, 0, 24 * UIScale),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0, 24 * UIScale),
+			Parent = textbox.Container
+		})
+		Utilities.AddCorner(textbox.InputFrame, 5)
+
+		textbox.Input = Utilities.Create("TextBox", {
+			Name = "Input",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(255, 255, 255),
+			Text = textbox.Value,
+			PlaceholderText = textbox.Placeholder,
+			PlaceholderColor3 = Color3.fromRGB(80, 80, 80),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 8 * UIScale, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 12 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, -16 * UIScale, 1, 0),
+			ClearTextOnFocus = false,
+			Parent = textbox.InputFrame
+		})
+
+		function textbox:SetValue(value)
+			self.Value = value
+			self.Input.Text = value
+
+			if self.Flag and self.Tab and self.Tab.Library then
+				self.Tab.Library.Flags[self.Flag] = self.Value
+			end
+
+			self.Callback(self.Value)
+		end
+
+		textbox.Input.FocusLost:Connect(function(enterPressed)
+			textbox.Value = textbox.Input.Text
+
+			if textbox.Flag and self.Tab.Library then
+				self.Tab.Library.Flags[textbox.Flag] = textbox.Value
+			end
+
+			textbox.Callback(textbox.Value, enterPressed)
+		end)
+
+		textbox.Input.Focused:Connect(function()
+			Utilities.Tween(textbox.InputFrame, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+			})
+		end)
+
+		textbox.Input.FocusLost:Connect(function()
+			Utilities.Tween(textbox.InputFrame, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+			})
+		end)
+
+		textbox.Tab = self.Tab
+		if textbox.Flag and self.Tab.Library then
+			self.Tab.Library.Flags[textbox.Flag] = textbox.Value
+		end
+
+		table.insert(self.Elements, textbox)
+		self:UpdateSize()
+
+		return textbox
+	end
+
+	function module:AddKeybind(keybindConfig)
+		if IsMobile then
+			return nil
+		end
+
+		local keybind = {}
+		keybind.Name = keybindConfig.Name or "Keybind"
+		keybind.Default = keybindConfig.Default or Enum.KeyCode.Unknown
+		keybind.Callback = keybindConfig.Callback or function() end
+		keybind.Flag = keybindConfig.Flag
+		keybind.Value = keybind.Default
+		keybind.Listening = false
+
+		keybind.Container = Utilities.Create("Frame", {
+			Name = keybind.Name .. "_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 22 * UIScale),
+			Parent = self.ContentHolder
+		})
+
+		keybind.Label = Utilities.Create("TextLabel", {
+			Name = "Label",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = keybind.Name,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 13 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, -50 * UIScale, 1, 0),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Parent = keybind.Container
+		})
+
+		keybind.KeyButton = Utilities.Create("TextButton", {
+			Name = "KeyButton",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = keybind.Value.Name,
+			BackgroundColor3 = Color3.fromRGB(45, 45, 45),
+			BackgroundTransparency = 0.03,
+			Position = UDim2.new(1, -44 * UIScale, 0.5, -9 * UIScale),
+			Size = UDim2.new(0, 40 * UIScale, 0, 18 * UIScale),
+			TextSize = 10 * UIScale,
+			BorderSizePixel = 0,
+			Parent = keybind.Container
+		})
+		Utilities.AddCorner(keybind.KeyButton, 5)
+
+		function keybind:SetValue(key)
+			self.Value = key
+			self.KeyButton.Text = key.Name
+
+			if self.Flag and self.Tab and self.Tab.Library then
+				self.Tab.Library.Flags[self.Flag] = self.Value
+			end
+		end
+
+		keybind.KeyButton.MouseButton1Click:Connect(function()
+			keybind.Listening = true
+			keybind.KeyButton.Text = "..."
+			Utilities.Tween(keybind.KeyButton, TweenSettings.Fast, {
+				BackgroundColor3 = Color3.fromRGB(150, 150, 150)
+			})
+		end)
+
+		local keybindConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+			if keybind.Listening then
+				if input.UserInputType == Enum.UserInputType.Keyboard then
+					keybind.Listening = false
+					keybind:SetValue(input.KeyCode)
+					Utilities.Tween(keybind.KeyButton, TweenSettings.Fast, {
+						BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+					})
+				end
+			else
+				if not gameProcessed and input.KeyCode == keybind.Value then
+					keybind.Callback(keybind.Value)
+				end
+			end
+		end)
+
+		keybind.KeyButton.MouseEnter:Connect(function()
+			if not keybind.Listening then
+				Utilities.Tween(keybind.KeyButton, TweenSettings.Fast, {
+					BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+				})
+			end
+		end)
+
+		keybind.KeyButton.MouseLeave:Connect(function()
+			if not keybind.Listening then
+				Utilities.Tween(keybind.KeyButton, TweenSettings.Fast, {
+					BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+				})
+			end
+		end)
+
+		keybind.Tab = self.Tab
+		if keybind.Flag and self.Tab.Library then
+			self.Tab.Library.Flags[keybind.Flag] = keybind.Value
+		end
+
+		table.insert(self.Elements, keybind)
+		self:UpdateSize()
+
+		return keybind
+	end
+
+	function module:AddLabel(labelConfig)
+		local label = {}
+		label.Text = labelConfig.Text or "Label"
+
+		label.Container = Utilities.Create("Frame", {
+			Name = "Label_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 20 * UIScale),
+			Parent = self.ContentHolder
+		})
+
+		label.Label = Utilities.Create("TextLabel", {
+			Name = "Label",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = label.Text,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 14 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, 0, 1, 0),
+			Parent = label.Container
+		})
+
+		Utilities.Create("UIPadding", {
+			PaddingLeft = UDim.new(0, 6 * UIScale),
+			Parent = label.Label
+		})
+
+		function label:SetText(text)
+			self.Text = text
+			self.Label.Text = text
+		end
+
+		table.insert(self.Elements, label)
+		self:UpdateSize()
+
+		return label
+	end
+
+	function module:AddParagraph(paragraphConfig)
+		local paragraph = {}
+		paragraph.Title = paragraphConfig.Title or "Title"
+		paragraph.Content = paragraphConfig.Content or "Content"
+
+		paragraph.Container = Utilities.Create("Frame", {
+			Name = "Paragraph_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = self.ContentHolder
+		})
+
+		paragraph.TitleLabel = Utilities.Create("TextLabel", {
+			Name = "Title",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(255, 255, 255),
+			Text = paragraph.Title,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 14 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, 0, 0, 20 * UIScale),
+			Parent = paragraph.Container
+		})
+
+		Utilities.Create("UIPadding", {
+			PaddingLeft = UDim.new(0, 6 * UIScale),
+			Parent = paragraph.TitleLabel
+		})
+
+		paragraph.ContentLabel = Utilities.Create("TextLabel", {
+			Name = "Content",
+			FontFace = FontSettings.Regular,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = paragraph.Content,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 6 * UIScale, 0, 22 * UIScale),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 12 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			TextWrapped = true,
+			Size = UDim2.new(1, -12 * UIScale, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = paragraph.Container
+		})
+
+		function paragraph:SetTitle(title)
+			self.Title = title
+			self.TitleLabel.Text = title
+		end
+
+		function paragraph:SetContent(content)
+			self.Content = content
+			self.ContentLabel.Text = content
+		end
+
+		table.insert(self.Elements, paragraph)
+		self:UpdateSize()
+
+		return paragraph
+	end
+
+	function module:AddColorPicker(colorPickerConfig)
+		local colorPicker = {}
+		colorPicker.Name = colorPickerConfig.Name or "Color Picker"
+		colorPicker.Default = colorPickerConfig.Default or Color3.fromRGB(255, 255, 255)
+		colorPicker.Callback = colorPickerConfig.Callback or function() end
+		colorPicker.Flag = colorPickerConfig.Flag
+		colorPicker.Value = colorPicker.Default
+		colorPicker.Open = false
+		colorPicker.ModuleSide = self.Side
+
+		colorPicker.Container = Utilities.Create("Frame", {
+			Name = colorPicker.Name .. "_Container",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 25 * UIScale),
+			ClipsDescendants = false,
+			Parent = self.ContentHolder
+		})
+
+		colorPicker.Label = Utilities.Create("TextLabel", {
+			Name = "Label",
+			FontFace = FontSettings.SemiBold,
+			TextColor3 = Color3.fromRGB(123, 123, 123),
+			Text = colorPicker.Name,
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 1,
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderSizePixel = 0,
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			TextSize = 14 * UIScale,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(0, 100 * UIScale, 1, 0),
+			Parent = colorPicker.Container
+		})
+
+		Utilities.Create("UIPadding", {
+			PaddingLeft = UDim.new(0, 6 * UIScale),
+			Parent = colorPicker.Label
+		})
+
+		colorPicker.ColorDisplay = Utilities.Create("Frame", {
+			Name = "ColorDisplay",
+			BackgroundColor3 = colorPicker.Value,
+			Position = UDim2.new(1, -30 * UIScale, 0.5, -10 * UIScale),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 24 * UIScale, 0, 20 * UIScale),
+			Parent = colorPicker.Container
+		})
+		Utilities.AddCorner(colorPicker.ColorDisplay, 5)
+		Utilities.AddStroke(colorPicker.ColorDisplay, Color3.fromRGB(43, 43, 43), 2)
+
+		colorPicker.ClickButton = Utilities.Create("TextButton", {
+			Name = "ClickButton",
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 1, 0),
+			Text = "",
+			Parent = colorPicker.ColorDisplay
+		})
+
+		colorPicker.PickerFrame = Utilities.Create("Frame", {
+			Name = "PickerFrame_" .. colorPicker.Name,
+			BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+			Position = UDim2.new(0, 0, 0, 0),
+			BorderColor3 = Color3.fromRGB(0, 0, 0),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 0, 0, 0),
+			ClipsDescendants = true,
+			Visible = false,
+			ZIndex = 200,
+			Parent = self.Tab.Library.ScreenGui
+		})
+		Utilities.AddCorner(colorPicker.PickerFrame, 6)
+		Utilities.AddStroke(colorPicker.PickerFrame, Color3.fromRGB(50, 50, 50), 1)
+
+		colorPicker.SaturationFrame = Utilities.Create("ImageLabel", {
+			Name = "SaturationFrame",
+			BackgroundColor3 = colorPicker.Value,
+			Position = UDim2.new(0, 10 * UIScale, 0, 10 * UIScale),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 100 * UIScale, 0, 100 * UIScale),
+			Image = "rbxassetid://4155801252",
+			ZIndex = 201,
+			Parent = colorPicker.PickerFrame
+		})
+		Utilities.AddCorner(colorPicker.SaturationFrame, 4)
+
+		colorPicker.SaturationGradient = Utilities.Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0))
+			}),
+			Rotation = 90,
+			Parent = colorPicker.SaturationFrame
+		})
+
+		colorPicker.SaturationPicker = Utilities.Create("Frame", {
+			Name = "Picker",
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			Position = UDim2.new(0.5, -4 * UIScale, 0.5, -4 * UIScale),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 8 * UIScale, 0, 8 * UIScale),
+			ZIndex = 202,
+			Parent = colorPicker.SaturationFrame
+		})
+		Utilities.AddCorner(colorPicker.SaturationPicker, 4)
+		Utilities.AddStroke(colorPicker.SaturationPicker, Color3.fromRGB(0, 0, 0), 1)
+
+		colorPicker.HueFrame = Utilities.Create("Frame", {
+			Name = "HueFrame",
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			Position = UDim2.new(0, 118 * UIScale, 0, 10 * UIScale),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 12 * UIScale, 0, 100 * UIScale),
+			ZIndex = 201,
+			Parent = colorPicker.PickerFrame
+		})
+		Utilities.AddCorner(colorPicker.HueFrame, 4)
+
+		colorPicker.HueGradient = Utilities.Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+				ColorSequenceKeypoint.new(0.167, Color3.fromRGB(255, 255, 0)),
+				ColorSequenceKeypoint.new(0.333, Color3.fromRGB(0, 255, 0)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 255, 255)),
+				ColorSequenceKeypoint.new(0.667, Color3.fromRGB(0, 0, 255)),
+				ColorSequenceKeypoint.new(0.833, Color3.fromRGB(255, 0, 255)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0))
+			}),
+			Rotation = 90,
+			Parent = colorPicker.HueFrame
+		})
+
+		colorPicker.HuePicker = Utilities.Create("Frame", {
+			Name = "HuePicker",
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			Position = UDim2.new(0.5, -6 * UIScale, 0, -3 * UIScale),
+			BorderSizePixel = 0,
+			Size = UDim2.new(0, 12 * UIScale, 0, 6 * UIScale),
+			ZIndex = 202,
+			Parent = colorPicker.HueFrame
+		})
+		Utilities.AddCorner(colorPicker.HuePicker, 3)
+		Utilities.AddStroke(colorPicker.HuePicker, Color3.fromRGB(0, 0, 0), 1)
+
+		colorPicker.Hue = 0
+		colorPicker.Saturation = 1
+		colorPicker.Brightness = 1
+		colorPicker.DraggingSaturation = false
+		colorPicker.DraggingHue = false
+
+		function colorPicker:UpdateColor()
+			self.Value = Color3.fromHSV(self.Hue, self.Saturation, self.Brightness)
+			self.ColorDisplay.BackgroundColor3 = self.Value
+			self.SaturationFrame.BackgroundColor3 = Color3.fromHSV(self.Hue, 1, 1)
+
+			if self.Flag and self.Tab and self.Tab.Library then
+				self.Tab.Library.Flags[self.Flag] = self.Value
+			end
+
+			self.Callback(self.Value)
+		end
+
+		function colorPicker:SetValue(color)
+			local h, s, v = color:ToHSV()
+			self.Hue = h
+			self.Saturation = s
+			self.Brightness = v
+
+			self.SaturationPicker.Position = UDim2.new(s, -4 * UIScale, 1 - v, -4 * UIScale)
+			self.HuePicker.Position = UDim2.new(0.5, -6 * UIScale, h, -3 * UIScale)
+
+			self:UpdateColor()
+		end
+
+		function colorPicker:UpdatePickerPosition()
+			local mainFramePos = self.Tab.Library.MainFrame.AbsolutePosition
+			local mainFrameSize = self.Tab.Library.MainFrame.AbsoluteSize
+			local pickerWidth = 140 * UIScale
+			local pickerHeight = 120 * UIScale
+			local colorDisplayPos = self.ColorDisplay.AbsolutePosition
+			local colorDisplaySize = self.ColorDisplay.AbsoluteSize
+
+			local xPos, yPos
+
+			if self.ModuleSide == "Left" then
+				xPos = mainFramePos.X - pickerWidth - 10 * UIScale
+			else
+				xPos = mainFramePos.X + mainFrameSize.X + 10 * UIScale
+			end
+
+			yPos = colorDisplayPos.Y + colorDisplaySize.Y/2 - pickerHeight/2
+
+			local screenSize = workspace.CurrentCamera.ViewportSize
+			xPos = math.max(5, math.min(xPos, screenSize.X - pickerWidth - 5))
+			yPos = math.max(5, math.min(yPos, screenSize.Y - pickerHeight - 5))
+
+			self.PickerFrame.Position = UDim2.new(0, xPos, 0, yPos)
+		end
+
+		function colorPicker:Toggle()
+			self.Open = not self.Open
+
+			if self.Open then
+				self:UpdatePickerPosition()
+				self.PickerFrame.Visible = true
+				Utilities.Tween(self.PickerFrame, TweenSettings.Bounce, {
+					Size = UDim2.new(0, 140 * UIScale, 0, 120 * UIScale)
+				})
+			else
+				Utilities.Tween(self.PickerFrame, TweenSettings.Fast, {
+					Size = UDim2.new(0, 140 * UIScale, 0, 0)
+				}).Completed:Connect(function()
+					if not self.Open then
+						self.PickerFrame.Visible = false
+					end
+				end)
+			end
+		end
+
+		colorPicker.ClickButton.MouseButton1Click:Connect(function()
+			colorPicker:Toggle()
+		end)
+
+		colorPicker.SaturationFrame.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				colorPicker.DraggingSaturation = true
+			end
+		end)
+
+		colorPicker.SaturationFrame.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				colorPicker.DraggingSaturation = false
+			end
+		end)
+
+		colorPicker.HueFrame.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				colorPicker.DraggingHue = true
+			end
+		end)
+
+		colorPicker.HueFrame.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				colorPicker.DraggingHue = false
+			end
+		end)
+
+		local colorPickerConnection = UserInputService.InputChanged:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				if colorPicker.DraggingSaturation then
+					local satFrame = colorPicker.SaturationFrame
+					local relativeX = Utilities.Clamp((input.Position.X - satFrame.AbsolutePosition.X) / satFrame.AbsoluteSize.X, 0, 1)
+					local relativeY = Utilities.Clamp((input.Position.Y - satFrame.AbsolutePosition.Y) / satFrame.AbsoluteSize.Y, 0, 1)
+
+					colorPicker.Saturation = relativeX
+					colorPicker.Brightness = 1 - relativeY
+
+					colorPicker.SaturationPicker.Position = UDim2.new(relativeX, -4 * UIScale, relativeY, -4 * UIScale)
+					colorPicker:UpdateColor()
+				end
+
+				if colorPicker.DraggingHue then
+					local hueFrame = colorPicker.HueFrame
+					local relativeY = Utilities.Clamp((input.Position.Y - hueFrame.AbsolutePosition.Y) / hueFrame.AbsoluteSize.Y, 0, 1)
+
+					colorPicker.Hue = relativeY
+					colorPicker.HuePicker.Position = UDim2.new(0.5, -6 * UIScale, relativeY, -3 * UIScale)
+					colorPicker:UpdateColor()
+				end
+			end
+		end)
+
+		local colorPickerEndConnection = UserInputService.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				colorPicker.DraggingSaturation = false
+				colorPicker.DraggingHue = false
+			end
+		end)
+
+		colorPicker:SetValue(colorPicker.Default)
+
+		colorPicker.Tab = self.Tab
+		if colorPicker.Flag and self.Tab.Library then
+			self.Tab.Library.Flags[colorPicker.Flag] = colorPicker.Value
+		end
+
+		table.insert(self.Elements, colorPicker)
+		self:UpdateSize()
+
+		return colorPicker
+	end
+
+	function module:AddToggle(toggleConfig)
+		return self:AddCheckbox(toggleConfig)
+	end
+
+	table.insert(self.Modules, module)
+
+	return module
+end
+
+function Library:Destroy()
+	for _, connection in ipairs(self.Connections) do
+		connection:Disconnect()
+	end
+
+	for _, connection in ipairs(Connections) do
+		connection:Disconnect()
+	end
+
+	if self.ScreenGui then
+		self.ScreenGui:Destroy()
+	end
+end
+
+function Library:Notify(config)
+	local notification = {}
+	notification.Title = config.Title or "Notification"
+	notification.Content = config.Content or ""
+	notification.Duration = config.Duration or 3
+
+	if not self.NotificationHolder then
+		self.NotificationHolder = Utilities.Create("Frame", {
+			Name = "NotificationHolder",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(1, -220 * UIScale, 0, 10 * UIScale),
+			Size = UDim2.new(0, 200 * UIScale, 1, -20 * UIScale),
+			Parent = self.ScreenGui
+		})
+		Utilities.AddListLayout(self.NotificationHolder, 5)
+	end
+
+	notification.Frame = Utilities.Create("Frame", {
+		Name = "Notification",
+		BackgroundColor3 = Color3.fromRGB(25, 25, 25),
+		BackgroundTransparency = 0.15,
+		Size = UDim2.new(1, 0, 0, 0),
+		ClipsDescendants = true,
+		Parent = self.NotificationHolder
+	})
+	Utilities.AddCorner(notification.Frame)
+	Utilities.AddStroke(notification.Frame, Color3.fromRGB(43, 43, 43), 1)
+
+	notification.TitleLabel = Utilities.Create("TextLabel", {
+		Name = "Title",
+		FontFace = FontSettings.SemiBold,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		Text = notification.Title,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 10 * UIScale, 0, 8 * UIScale),
+		Size = UDim2.new(1, -20 * UIScale, 0, 16 * UIScale),
+		TextSize = 14 * UIScale,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = notification.Frame
+	})
+
+	notification.ContentLabel = Utilities.Create("TextLabel", {
+		Name = "Content",
+		FontFace = FontSettings.Regular,
+		TextColor3 = Color3.fromRGB(123, 123, 123),
+		Text = notification.Content,
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0, 10 * UIScale, 0, 26 * UIScale),
+		Size = UDim2.new(1, -20 * UIScale, 0, 0),
+		TextSize = 12 * UIScale,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = notification.Frame
+	})
+
+	local targetHeight = (40 + notification.ContentLabel.AbsoluteSize.Y) * UIScale
+
+	Utilities.Tween(notification.Frame, TweenSettings.Bounce, {
+		Size = UDim2.new(1, 0, 0, targetHeight)
+	})
+
+	task.delay(notification.Duration, function()
+		Utilities.Tween(notification.Frame, TweenSettings.Fast, {
+			Size = UDim2.new(1, 0, 0, 0)
+		}).Completed:Connect(function()
+			notification.Frame:Destroy()
+		end)
+	end)
+
+	return notification
+end
+
+repeat task.wait() until game:IsLoaded()
+
+local autoParryToggle
+local autoSpamToggle
+local modDetectionToggle
+local walkToBallToggle
+local maxHitsBox
+local walkDistanceBox
+local walkConnection
+
+local Settings = {
+    ParryMode = "Machine",
+    AutoParry = false,
+    AutoSpam = false,
+    MaxHits = 10,
+    AutoCrateSword = false,
+    ModDetection = false,
+    LowFpsRejoin = false,
+    AutoCrateExplosion = false,
+    WalkToBall = false,
+    WalkDistance = 60,
+}
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local TeleportService = game:GetService("TeleportService")
+local Terrain = workspace:FindFirstChildWhichIsA("Terrain")
+local clonefunction = clonefunction or function(f) return f end
+local cloneref = clonefunction(cloneref) or function(i) return i end
+
+local Services = setmetatable({}, {
+    __index = function(self, serviceName)
+        local service = cloneref(game:GetService(serviceName))
+        self[serviceName] = service
+        return service
+    end,
+})
+
+local workspace = Services.Workspace
+local ReplicatedStorage = Services.ReplicatedStorage
+local VirtualInputManager = Services.VirtualInputManager
+local RunService = Services.RunService
+local Debris = Services.Debris
+local GameStats = Services.Stats
+local VUser = Services.VirtualUser
+local HttpService = Services.HttpService
+local CONFIG_FILE = "State.json"
+
+local function SaveSettings()
+    if not writefile then return end
+    local success, err = pcall(function()
+        local data = HttpService:JSONEncode(Settings)
+        writefile(CONFIG_FILE, data)
+    end)
+    if not success then
+        warn("Erro ao salvar settings:", err)
+    end
+end
+
+local function LoadSettings()
+    if not (readfile and isfile) then return end
+    if not isfile(CONFIG_FILE) then return end
+    local success, data = pcall(function()
+        return readfile(CONFIG_FILE)
+    end)
+    if not success then return end
+    local decoded = HttpService:JSONDecode(data)
+    if type(decoded) ~= "table" then return end
+    for k, v in pairs(decoded) do
+        if Settings[k] ~= nil then
+            Settings[k] = v
+        end
+    end
+end
+
+LoadSettings()
+
+local ParryDuration = 0.548
+local HitDelayCheck = 0.8
+local MinRange = 2.583
+
+local Match = {
+    ball = {
+        ball_itself = nil,
+        client_ball_itself = nil,
+        properties = {
+            last_sphere_location = Vector3.zero,
+            aero_dynamic_time = tick(),
+            hell_hook_completed = true,
+            last_position = Vector3.zero,
+            rotation = Vector3.zero,
+            position = Vector3.zero,
+            last_warping = tick(),
+            parry_remote = nil,
+            is_curved = false,
+            last_tick = tick(),
+            auto_spam = false,
+            cooldown = false,
+            respawn_time = 0,
+            parry_range = 0,
+            spam_range = 0,
+            maximum_speed = 0,
+            old_speed = 0,
+            parries = 0,
+            direction = 0,
+            distance = 0,
+            velocity = Vector3.zero,
+            last_hit = 0,
+            lerp_radians = 0,
+            radians = 0,
+            speed = 0,
+            dot = 0,
+        },
+    },
+    target = {
+        current = nil,
+        from = nil,
+        aim = nil,
+    },
+    entity_properties = {
+        server_position = Vector3.zero,
+        velocity = Vector3.zero,
+        is_moving = false,
+        direction = 0,
+        distance = 0,
+        speed = 0,
+        dot = 0,
+    },
+}
+
+local Playuh = {
+    Entity = {
+        properties = {
+            sword = "",
+            server_position = Vector3.zero,
+            velocity = Vector3.zero,
+            position = Vector3.zero,
+            is_moving = false,
+            speed = 0,
+            ping = 0,
+        },
+    },
+    properties = {
+        grab_animation = nil,
+    },
+}
+
+local autoCrateLoop = nil
+local autoCrateLoop1 = nil
+local function toggleAutoCrate(state)
+    if Settings.AutoCrateSword then
+        autoCrateLoop = task.spawn(function()
+            while Settings.AutoCrateSword do
+                local createPrompt = workspace.Spawn 
+                    and workspace.Spawn.Crates 
+                    and workspace.Spawn.Crates.NormalSwordCrate
+                    and workspace.Spawn.Crates.NormalSwordCrate.Lock
+                    and workspace.Spawn.Crates.NormalSwordCrate.Lock.ProximityPrompt
+                
+                if createPrompt then
+                    fireproximityprompt(createPrompt)
+                end
+                
+                for i = 1, 70 do
+                    if not Settings.AutoCrateSword then break end
+                    task.wait(0.1)
+                end
+            end
+        end)
+    else
+        if autoCrateLoop then
+            task.cancel(autoCrateLoop)
+            autoCrateLoop = nil
+        end
+    end
+end
+local lowFpsConnection = nil
+
+local function startFpsMonitor()
+    if lowFpsConnection then
+        lowFpsConnection:Disconnect()
+        lowFpsConnection = nil
+    end
+    
+    local player = Players.LocalPlayer
+    local placeId = game.PlaceId
+    local jobId = game.JobId
+    
+    local FPS_LIMITE = 15
+    local TEMPO_VERIFICACAO = 5
+    local tempoFPSBaixo = 0
+    local rejoinado = false
+    
+    lowFpsConnection = RunService.RenderStepped:Connect(function(dt)
+        if rejoinado or not Settings.LowFpsRejoin then
+            return
+        end
+        
+        local fps = 1 / dt
+        
+        if fps < FPS_LIMITE then
+            tempoFPSBaixo = tempoFPSBaixo + dt
+       
+        else
+            tempoFPSBaixo = 0
+        end
+        
+        if tempoFPSBaixo >= TEMPO_VERIFICACAO then
+            rejoinado = true
+         
+            local success, errorMsg = pcall(function()
+                TeleportService:TeleportToPlaceInstance(placeId, jobId, player)
+            end)
+            
+            if not success then
+              
+                
+                pcall(function()
+                    TeleportService:Teleport(placeId, player)
+                end)
+            end
+            
+            if lowFpsConnection then
+                lowFpsConnection:Disconnect()
+                lowFpsConnection = nil
+            end
+        end
+    end)
+end
+
+local function stopFpsMonitor()
+    if lowFpsConnection then
+        lowFpsConnection:Disconnect()
+        lowFpsConnection = nil
+    end
+end
+local function toggleAutoCrate1(state)
+    if Settings.AutoCrateExplosion then
+        autoCrateLoop = task.spawn(function()
+            while Settings.AutoCrateExplosion do
+                local createPrompt = workspace.Spawn 
+                    and workspace.Spawn.Crates 
+                    and workspace.Spawn.Crates.NormalExplosionCrate
+                    and workspace.Spawn.Crates.NormalExplosionCrate.Lock
+                    and workspace.Spawn.Crates.NormalExplosionCrate.Lock.ProximityPrompt
+                
+                if createPrompt then
+                    fireproximityprompt(createPrompt)
+                end
+                
+                for i = 1, 70 do
+                    if not Settings.AutoCrateExplosion then break end
+                    task.wait(0.1)
+                end
+            end
+        end)
+    else
+        if autoCrateLoop1 then
+            task.cancel(autoCrateLoop1)
+            autoCrateLoop1 = nil
+        end
+    end
+end
+
+local LOL = {}
+LOL.__index = LOL
+
+LOL.Connections_Manager = {}
+LOL.Selected_Parry_Type = "Custom"
+LOL.Xurr = (0.7 + (100 - 1) * (0.35 / 99))
+LOL.Closest_Entity = nil
+LOL.Parries = 0
+LOL.Parried = false
+LOL.Spamming = false
+LOL.Last_Input = UserInputService:GetLastInputType()
+LOL.Vector2_Mouse_Location = nil
+LOL.Tornado_Time = tick()
+LOL.LR, LOL.VelHist, LOL.LastWarp, LOL.LastCurve = 0, {}, tick(), tick()
+LOL.InfinityD, LOL.TimeHoleD, LOL.SingularityD, LOL.SOFD, LOL.Abil, LOL.CDP, LOL.PhantomD = false, false, false, false, false, false, false
+LOL.Config = {
+    ap = false,
+    as = false,
+    pa = 100,
+    cp = "Custom",
+    sof = false,
+    sofm = "Blatant",
+    s = false,
+    th = false,
+    i = false,
+    p = false,
+    aa = false,
+    cdp = false,
+    e = false,
+    ws = false,
+    wss = 36,
+    f = false,
+    fc = 70,
+    bt = false,
+    ae = false,
+    nr = false,
+    sb = false,
+    sbt = "Default",
+}
+
+LOL.hookedRemotes = {}
+LOL.originalMetatables = {}
+LOL.revertedRemotes = {}
+LOL.hasUsedVIM = false
+
+local EmoteStorage = {}
+local CurrentEmoteTrack = nil
+local SelectedEmote = nil
+local EmoteGui = nil
+local EmoteSpeedThreshold = 30
+
+local CosmeticsActive = false
+local PlayerCosmeticsCleanup = {}
+
+local SoundOptions = {
+    ["Eeyuh"] = "rbxassetid://16190782181",
+    ["Sweep"] = "rbxassetid://103508936658553",
+    ["Bounce"] = "rbxassetid://134818882821660",
+    ["Everybody Wants To Rule The World"] = "rbxassetid://87209527034670",
+    ["Missing Money"] = "rbxassetid://134668194128037",
+    ["Sour Grapes"] = "rbxassetid://117820392172291",
+    ["Erwachen"] = "rbxassetid://124853612881772",
+    ["Grasp the Light"] = "rbxassetid://89549155689397",
+    ["Beyond the Shadows"] = "rbxassetid://120729792529978",
+    ["Rise to the Horizon"] = "rbxassetid://72573266268313",
+    ["Echoes of the Candy Kingdom"] = "rbxassetid://103040477333590",
+    ["Speed"] = "rbxassetid://125550253895893",
+    ["Lo-fi Chill A"] = "rbxassetid://9043887091",
+    ["Lo-fi Ambient"] = "rbxassetid://129775776987523",
+    ["Tears in the Rain"] = "rbxassetid://129710845038263"
+}
+
+local CurrentSound = Instance.new("Sound")
+CurrentSound.Volume = 3
+CurrentSound.Looped = false
+CurrentSound.Parent = SoundService
+
+local HitSoundOptions = { 
+    "Medal", 
+    "Fatality", 
+    "Skeet",
+    "Switches",
+    "Rust Headshot", 
+    "Neverlose Sound", 
+    "Bubble", 
+    "Laser", 
+    "Steve", 
+    "Call of Duty", 
+    "Bat", 
+    "TF2 Critical", 
+    "Saber", 
+    "Bameware"
+}
+
+local HitSoundIds = {
+    Medal = "rbxassetid://6607336718",
+    Fatality = "rbxassetid://6607113255",
+    Skeet = "rbxassetid://6607204501",
+    Switches = "rbxassetid://6607173363",
+    ["Rust Headshot"] = "rbxassetid://138750331387064",
+    ["Neverlose Sound"] = "rbxassetid://110168723447153",
+    Bubble = "rbxassetid://6534947588",
+    Laser = "rbxassetid://7837461331",
+    Steve = "rbxassetid://4965083997",
+    ["Call of Duty"] = "rbxassetid://5952120301",
+    Bat = "rbxassetid://3333907347",
+    ["TF2 Critical"] = "rbxassetid://296102734",
+    Saber = "rbxassetid://8415678813",
+    Bameware = "rbxassetid://3124331820"
+}
+
+local HitSound = Instance.new('Sound')
+HitSound.Volume = 6
+HitSound.Parent = workspace
+
+local SkyboxOptions = {
+    ["Default"] = {"591058823", "591059876", "591058104", "591057861", "591057625", "591059642"},
+    ["Vaporwave"] = {"1417494030", "1417494146", "1417494253", "1417494402", "1417494499", "1417494643"},
+    ["Redshift"] = {"401664839", "401664862", "401664960", "401664881", "401664901", "401664936"},
+    ["Desert"] = {"1013852", "1013853", "1013850", "1013851", "1013849", "1013854"},
+    ["DaBaby"] = {"7245418472", "7245418472", "7245418472", "7245418472", "7245418472", "7245418472"},
+    ["Minecraft"] = {"1876545003", "1876544331", "1876542941", "1876543392", "1876543764", "1876544642"},
+    ["SpongeBob"] = {"7633178166", "7633178166", "7633178166", "7633178166", "7633178166", "7633178166"},
+    ["Skibidi"] = {"14952256113", "14952256113", "14952256113", "14952256113", "14952256113", "14952256113"},
+    ["Blaze"] = {"150939022", "150939038", "150939047", "150939056", "150939063", "150939082"},
+    ["Pussy Cat"] = {"11154422902", "11154422902", "11154422902", "11154422902", "11154422902", "11154422902"},
+    ["Among Us"] = {"5752463190", "5752463190", "5752463190", "5752463190", "5752463190", "5752463190"},
+    ["Space Wave"] = {"16262356578", "16262358026", "16262360469", "16262362003", "16262363873", "16262366016"},
+    ["Space Wave2"] = {"1233158420", "1233158838", "1233157105", "1233157640", "1233157995", "1233159158"},
+    ["Turquoise Wave"] = {"47974894", "47974690", "47974821", "47974776", "47974859", "47974909"},
+    ["Dark Night"] = {"6285719338", "6285721078", "6285722964", "6285724682", "6285726335", "6285730635"},
+    ["Bright Pink"] = {"271042516", "271077243", "271042556", "271042310", "271042467", "271077958"},
+    ["White Galaxy"] = {"5540798456", "5540799894", "5540801779", "5540801192", "5540799108", "5540800635"},
+    ["Blue Galaxy"] = {"14961495673", "14961494492", "14961492844", "14961491298", "14961490439", "14961489508"}
+}
+
+if not LPH_OBFUSCATED then
+    function LPH_JIT(Function) return Function end
+    function LPH_JIT_MAX(Function) return Function end
+    function LPH_NO_VIRTUALIZE(Function) return Function end
+end
+
+
+local function UpdatePlayerStats()
+    local leaderstats = Player:FindFirstChild("leaderstats")
+    local wins, kills = 0, 0
+    
+    if leaderstats then
+        local w = leaderstats:FindFirstChild("Wins") or leaderstats:FindFirstChild("Win") or leaderstats:FindFirstChild("Victory")
+        local k = leaderstats:FindFirstChild("Elims") or leaderstats:FindFirstChild("Kills") or leaderstats:FindFirstChild("Kill")
+
+        if w and w:IsA("IntValue") then
+            wins = w.Value
+        end
+        if k and k:IsA("IntValue") then
+            kills = k.Value
+        end
+    end
+    
+    local ping = math.floor(ServerStats["Data Ping"]:GetValue()/10)
+    
+    return wins, kills, ping
+end
+
+
+local function ApplyKorblox(character)
+    local rightLeg = character:FindFirstChild("RightLeg") or character:FindFirstChild("Right Leg")
+    if not rightLeg then return end
+    
+    
+    for _, child in pairs(rightLeg:GetChildren()) do
+        if child:IsA("SpecialMesh") then
+            child:Destroy()
+        end
+    end
+    
+    
+    local specialMesh = Instance.new("SpecialMesh")
+    specialMesh.MeshId = "rbxassetid://101851696"
+    specialMesh.TextureId = "rbxassetid://115727863"
+    specialMesh.Scale = Vector3.new(1, 1, 1)
+    specialMesh.Parent = rightLeg
+end
+
+
+local function ApplyHeadless(character)
+    local head = character:FindFirstChild("Head")
+    if head then
+        head.Transparency = 1
+        local decal = head:FindFirstChildOfClass("Decal")
+        if decal then
+            decal:Destroy()
+        end
+    end
+end
+
+
+local function SaveRightLegProperties(char)
+    if char then
+        local rightLeg = char:FindFirstChild("RightLeg") or char:FindFirstChild("Right Leg")
+        if rightLeg then
+            PlayerCosmeticsCleanup.rightLegChildren = {}
+            for _, child in pairs(rightLeg:GetChildren()) do
+                if child:IsA("SpecialMesh") then
+                    table.insert(PlayerCosmeticsCleanup.rightLegChildren, {
+                        ClassName = child.ClassName,
+                        Properties = {
+                            MeshId = child.MeshId,
+                            TextureId = child.TextureId,
+                            Scale = child.Scale
+                        }
+                    })
+                end
+            end
+        end
+    end
+end
+
+
+local function RestoreRightLeg(char)
+    if char and PlayerCosmeticsCleanup.rightLegChildren then
+        local rightLeg = char:FindFirstChild("RightLeg") or char:FindFirstChild("Right Leg")
+        if rightLeg then
+            for _, child in pairs(rightLeg:GetChildren()) do
+                if child:IsA("SpecialMesh") then
+                    child:Destroy()
+                end
+            end
+            
+            for _, childData in ipairs(PlayerCosmeticsCleanup.rightLegChildren) do
+                if childData.ClassName == "SpecialMesh" then
+                    local newMesh = Instance.new("SpecialMesh")
+                    newMesh.MeshId = childData.Properties.MeshId
+                    newMesh.TextureId = childData.Properties.TextureId
+                    newMesh.Scale = childData.Properties.Scale
+                    newMesh.Parent = rightLeg
+                end
+            end
+        end
+    end
+end
+
+
+local function StopEmote()
+    if CurrentEmoteTrack then
+        CurrentEmoteTrack:Stop()
+        CurrentEmoteTrack = nil
+    end
+end
+
+
+local function LoadEmotes()
+    EmoteStorage = {}
+    for _, v in pairs(game:GetService("ReplicatedStorage").Misc.Emotes:GetChildren()) do
+        if v:IsA("Animation") and v:GetAttribute("EmoteName") then
+            EmoteStorage[v:GetAttribute("EmoteName")] = v
+        end
+    end
+end
+
+local function GetEmoteList()
+    local list = {}
+    for name in pairs(EmoteStorage) do
+        table.insert(list, name)
+    end
+    table.sort(list)
+    return list
+end 
+
+function LOL:FetchBalls()
+    local folder = workspace:FindFirstChild(workspace.Alive:FindFirstChild(tostring(Player)) and "Balls" or "TrainingBalls")
+    if not folder then return {} end
+
+    local balls = {}
+    for _, ball in ipairs(folder:GetChildren()) do
+        if ball:GetAttribute("realBall") then
+            ball.CanCollide = false
+            balls[#balls + 1] = ball
+        end
+    end
+    return balls
+end
+
+function LOL:FetchBall()
+    local folder = workspace:FindFirstChild(workspace.Alive:FindFirstChild(tostring(Player)) and "Balls" or "TrainingBalls")
+    if not folder then return end
+
+    for _, ball in ipairs(folder:GetChildren()) do
+        if ball:GetAttribute("realBall") then
+            ball.CanCollide = false
+            return ball
+        end
+    end
+end
+
+local SlashesNet = ReplicatedStorage:WaitForChild("Packages")._Index:FindFirstChild("sleitnick_net@0.1.0")
+local SlashesRemote = SlashesNet and SlashesNet:FindFirstChild("net"):FindFirstChild("RE/SlashesOfFuryActivate")
+local IsSlashesPending = false
+local SlashesParryCount = 0
+local SlashesActive = false
+
+if SlashesRemote then
+    SlashesRemote.OnClientEvent:Connect(function()
+        if LOL.SOFD then
+            IsSlashesPending = true
+        end
+    end)
+end
+
+local mode = "Blatant"
+
+local function StartSlashesParry()
+    if SlashesActive then return end
+    SlashesActive = true
+    SlashesParryCount = 0
+    task.wait(0.3)
+    
+    task.spawn(function()
+        local lastParryTime = tick()
+        while SlashesParryCount < 35 do
+            local currentTime = tick()
+            local delay = 0.1
+            
+            if mode == "Blatant" then
+                delay = 0.043
+            elseif mode == "Legit" then
+                delay = math.random(100, 450) / 1000
+            end
+            
+            if currentTime - lastParryTime >= delay then
+                LOL.Parry2()
+                SlashesParryCount += 1
+                lastParryTime = currentTime
+            end
+            
+            task.wait()
+        end
+        
+        LOL.Parries = 0
+        task.wait(0.15)
+        SlashesActive = false
+    end)
+end
+
+local Use_Ability = ReplicatedStorage.Remotes.AbilityButtonPress
+local hotbar = Player:FindFirstChild("PlayerGui") and Player.PlayerGui:FindFirstChild("Hotbar")
+local ParryCD = hotbar and hotbar:FindFirstChild("Block") and hotbar.Block:FindFirstChild("UIGradient")
+local AbilityCD = hotbar and hotbar:FindFirstChild("Ability") and hotbar.Ability:FindFirstChild("UIGradient")
+local Ability = Player.Character.Abilities
+
+local function isCooldownInEffect1(uigradient)
+    return uigradient.Offset.Y < 0.4
+end
+
+local function isCooldownInEffect2(uigradient)
+    return uigradient.Offset.Y == 0.5
+end
+
+local function cooldownProtection()
+    if not LOL.CDP or not Alive:FindFirstChild(tostring(Player)) then return false end
+    
+    if isCooldownInEffect1(ParryCD) then
+        game:GetService("ReplicatedStorage").Remotes.AbilityButtonPress:Fire()
+        return true
+    end
+    
+    return false
+end
+
+local function AutoAbility()
+    if not LOL.Abil or not Alive:FindFirstChild(tostring(Player)) then return false end
+    
+    if isCooldownInEffect2(AbilityCD) then
+        if Ability["Raging Deflection"].Enabled or 
+           Ability["Rapture"].Enabled or 
+           Ability["Calming Deflection"].Enabled or 
+           Ability["Aerodynamic Slash"].Enabled or 
+           Ability["Fracture"].Enabled or 
+           Ability["Death Slash"].Enabled or 
+           Ability["Flash Counter"].Enabled then
+            LOL.Parried = true
+            game:GetService("ReplicatedStorage").Remotes.AbilityButtonPress:Fire()
+            task.wait(2.432)
+            game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("DeathSlashShootActivation"):FireServer(true)
+            return true
+        end
+    end
+    
+    return false
+end
+
+local Infinity_Ball = false
+
+ReplicatedStorage.Remotes.InfinityBall.OnClientEvent:Connect(function(a, b)
+    if b then
+        Infinity_Ball = true
+    else
+        Infinity_Ball = false
+    end
+end)
+
+local ballTrailEnabled, playerTrailEnabled = false, false
+local ballTrailMainHue, ballTrailGradientHue = 0, 0
+local playerTrailMainHue, playerTrailGradientHue = 0, 0
+local ballTrailRainbow, playerTrailRainbow = false, false
+
+local function gradient(h1, h2) 
+    local k = {} 
+    for i = 0, 8 do 
+        local t, h = i / 8, ((h1 + (h2 - h1) * (i / 8)) / 360) % 1 
+        table.insert(k, ColorSequenceKeypoint.new(t, Color3.fromHSV(h, 1, 1))) 
+    end 
+    return ColorSequence.new(k) 
+end
+
+local function addTrail(obj, pos0, pos1, grad) 
+    for _, a in ipairs({"Attachment0", "Attachment1"}) do 
+        local att = obj:FindFirstChild(a) 
+        if att then att:Destroy() end 
+    end 
+    
+    local t = obj:FindFirstChild("Trail") 
+    if t then t:Destroy() end
+    
+    local a0 = Instance.new("Attachment", obj)
+    a0.Name = "Attachment0"
+    a0.Position = pos0
+    
+    local a1 = Instance.new("Attachment", obj)
+    a1.Name = "Attachment1"
+    a1.Position = pos1
+    
+    local trail = Instance.new("Trail", obj)
+    trail.Name = "Trail"
+    trail.Attachment0 = a0
+    trail.Attachment1 = a1
+    trail.Lifetime = 0.7
+    trail.WidthScale = NumberSequence.new(0.5)
+    trail.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1)})
+    trail.Color = grad
+end
+
+local function applyBallTrail() 
+    if not ballTrailEnabled then return end 
+    local grad = gradient(ballTrailMainHue, ballTrailGradientHue) 
+    for _, b in pairs(LOL:FetchBalls()) do 
+        addTrail(b, Vector3.new(0, b.Size.Y / 2, 0), Vector3.new(0, -b.Size.Y / 2, 0), grad) 
+    end 
+end
+
+local function applyPlayerTrail() 
+    if not playerTrailEnabled then return end 
+    local char = Player.Character 
+    if not char then return end 
+    local root = char:FindFirstChild("HumanoidRootPart") 
+    if root then 
+        addTrail(root, Vector3.new(0, 1.5, 0), Vector3.new(0, -1.5, 0), gradient(playerTrailMainHue, playerTrailGradientHue)) 
+    end 
+end
+
+local blacklist = {
+    950659306, 81048598, 1434394144, 1091441664, 282464546,
+    3075023597, 6133498737, 4055831197, 1362635, 3611927169,
+    1686376775, 556522880, 81233250, 368477234, 1607891435,
+    45385291, 207355228, 5119318514, 28131272, 135312065,
+    92313341, 85388005, 219183651, 7604240058, 3109057880,
+    3514574599, 675320181, 202412127, 4853759656, 136346113,
+    2685088297, 3562941918, 2735356267, 7099764218, 7140938597,
+    70858479, 33836554, 932083, 780769472, 7758626448,
+    7930656926, 7369302977, 7688358340, 429368993, 7350680242,
+    7447457572, 42902110, 101278664, 813163219, 2678001507,
+    5098885657, 5638883751, 812993282, 4946842593, 2243026817,
+    71017424, 276557820, 5080868749
+}
+
+local function checkPlayer(player)
+    if table.find(blacklist, player.UserId) then
+        Player:Kick("Anti-Ban Activated: Staff Detected, We Dont Let you get Ban:)")
+    end
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    if plr ~= Player then
+        checkPlayer(plr)
+    end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+    checkPlayer(plr)
+end)
+
+local AIPlaying = false
+local AICoroutine = nil
+local AITarget = nil
+local AIStuckCheck = {
+    lastPosition = Vector3.new(),
+    checkTime = 0,
+    stuckDuration = 0
+}
+local AICooldowns = {
+    jump = 0,
+    dash = 0,
+    targetSwitch = 0,
+    action = 0
+}
+
+local function getValidPlayers()
+    local players = {}
+    local myPosition = Player.Character and (Player.Character:FindFirstChild("HumanoidRootPart") or Player.Character.PrimaryPart).Position
+
+    for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+        if player ~= Player and player.Character then
+            local primaryPart = player.Character:FindFirstChild("HumanoidRootPart") or player.Character.PrimaryPart
+            if primaryPart and primaryPart.Position then
+                if myPosition then
+                    local direction = (primaryPart.Position - myPosition).Unit
+                    local viewVector = (Player.Character:GetPrimaryPartCFrame().LookVector).Unit
+                    if direction:Dot(viewVector) > math.cos(math.rad(60)) then
+                        table.insert(players, {
+                            Player = player,
+                            Character = player.Character,
+                            PrimaryPart = primaryPart,
+                            LastPosition = primaryPart.Position,
+                            Velocity = primaryPart.AssemblyLinearVelocity
+                        })
+                    end
+                end
+            end
+        end
+    end
+    return players
+end
+
+local function getSafeBall()
+    local success, ball = pcall(function()
+        return LOL:FetchBall()
+    end)
+    return success and ball or nil
+end
+
+local function predictPosition(currentPos, velocity, time)
+    return currentPos + (velocity * time)
+end
+
+local function isStuck(currentPos)
+    if (currentPos - AIStuckCheck.lastPosition).Magnitude < 1.5 then
+        AIStuckCheck.stuckDuration += 1
+    else
+        AIStuckCheck.stuckDuration = 0
+    end
+    AIStuckCheck.lastPosition = currentPos
+    return AIStuckCheck.stuckDuration > 8
+end
+
+local function doubleJump()
+    local char = Player.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not hrp then return end
+
+    local remote = ReplicatedStorage.Remotes:WaitForChild("DoubleJump")
+    
+    local function jump1()
+        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+
+    local function jump2()
+        local bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        bv.Velocity = Vector3.new(0, 80, 0)
+        bv.Parent = hrp
+        Debris:AddItem(bv, 0.05)
+        remote:FireServer()
+    end
+
+    jump1()
+    task.delay(0.15, function()
+        jump2()
+    end)
+end
+
+local function moveToPosition(character, targetPos)
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local primaryPart = character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart
+    if not humanoid or not primaryPart then return end
+
+    local direction = (targetPos - primaryPart.Position).Unit
+    local distance = (targetPos - primaryPart.Position).Magnitude
+    
+    local shouldJump = false
+    
+    if targetPos.Y > primaryPart.Position.Y + 2 and AICooldowns.jump <= 0 then
+        shouldJump = true
+    end
+    
+    if distance < 10 and AICooldowns.jump <= 0 and math.random() > 0.7 then
+        shouldJump = true
+    end
+
+    if shouldJump then
+        doubleJump()
+        AICooldowns.jump = 0.8 + math.random() * 0.4
+    end
+
+    if isStuck(primaryPart.Position) then
+        doubleJump()
+        if AICooldowns.dash <= 0 then
+            local randomDirection = Vector3.new(math.random(-1,1), 0, math.random(-1,1)).Unit
+            humanoid:MoveTo(primaryPart.Position + (randomDirection * 12))
+            AICooldowns.dash = 1.5 + math.random()
+        end
+    else
+        humanoid:MoveTo(targetPos)
+    end
+end
+
+local function runAI()
+    local lastUpdate = os.clock()
+
+    while AIPlaying do
+        local character = Player.Character
+        if character then
+            local deltaTime = os.clock() - lastUpdate
+            lastUpdate = os.clock()
+
+            for k, v in pairs(AICooldowns) do
+                AICooldowns[k] = math.max(0, v - deltaTime)
+            end
+
+            local success, err = pcall(function()
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                local primaryPart = character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart
+                if not humanoid or not primaryPart then return end
+
+                local ball = getSafeBall()
+                local validPlayers = getValidPlayers()
+                local target = nil
+
+                if ball and (math.random() > 0.3 or #validPlayers == 0) then
+                    local safeDistance = math.random(15, 25)
+                    local predictionTime = 0.4 + math.random() * 0.3
+                    local predictedPos = predictPosition(ball.Position, ball.Velocity, predictionTime)
+                    local toBall = (predictedPos - primaryPart.Position).Unit
+                    target = {
+                        Position = predictedPos - (toBall * safeDistance),
+                        Type = "Ball"
+                    }
+                elseif #validPlayers > 0 then
+                    if AICooldowns.targetSwitch <= 0 or not AITarget then
+                        AITarget = validPlayers[math.random(1, #validPlayers)]
+                        AICooldowns.targetSwitch = 1.5 + math.random() * 1.5
+                    end
+
+                    if AITarget and AITarget.PrimaryPart then
+                        local safeDistance = math.random(10, 20)
+                        local predictionTime = 0.3 + math.random() * 0.2
+                        local predictedPos = predictPosition(AITarget.PrimaryPart.Position, AITarget.Velocity, predictionTime)
+                        local toPlayer = (predictedPos - primaryPart.Position).Unit
+                        target = {
+                            Position = predictedPos - (toPlayer * safeDistance),
+                            Type = "Player"
+                        }
+                    end
+                end
+
+                if target then
+                    moveToPosition(character, target.Position)
+                else
+                    local wanderPos = primaryPart.Position + Vector3.new(math.random(-20,20), 0, math.random(-20,20))
+                    moveToPosition(character, wanderPos)
+                end
+            end)
+
+            if not success then
+                warn("AI Error:", err)
+            end
+        end
+        task.wait(0.1 + math.random() * 0.1)
+    end
+end
+
+local AutoFarm = false
+local AutoFarmType = "Random Orbit"
+local AutoFarmOrbit = 5
+local AutoFarmHeight = 10
+local AutoFarmRadius = 20
+local AutoFarmConnection = nil
+local AutoFarmComplexity = 1
+
+local function get_ball()
+    local balls = workspace:FindFirstChild("Balls")
+    if balls then
+        for _, ball in pairs(balls:GetChildren()) do
+            if ball:IsA("BasePart") then
+                return ball
+            end
+        end
+    end
+    
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and (obj.Name:lower():find("ball") or obj.Name:lower():find("orb")) then
+            return obj
+        end
+    end
+    
+    local success, ball = pcall(function()
+        return LOL and LOL:FetchBall()
+    end)
+    if success and ball then
+        return ball
+    end
+    
+    return nil
+end
+
+local function get_humanoid_root_part(player)
+    if not player or not player.Character then return nil end
+    
+    local humanoidRootPart = player.Character:FindFirstChild("HumanoidRootPart")
+    local primaryPart = player.Character.PrimaryPart
+    
+    return humanoidRootPart or primaryPart
+end
+
+local function autofarm()
+    local player = Players.LocalPlayer
+    local ball = get_ball()
+    local rootPart = get_humanoid_root_part(player)
+
+    if not ball then 
+        ball = get_ball()
+        if not ball then return end
+    end
+    
+    if not rootPart then return end
+
+    local position = ball.Position
+    local angle = tick() * math.pi * 2 / (AutoFarmOrbit / 5)
+    local time = tick()
+
+    local newCFrame
+    
+    if AutoFarmType == "UnderBall" then
+        newCFrame = CFrame.new(position + Vector3.new(0, -AutoFarmHeight, 0))
+    elseif AutoFarmType == "X Orbit" then
+        newCFrame = CFrame.new(position + Vector3.new(
+            0,
+            math.cos(angle) * AutoFarmRadius,
+            math.sin(angle) * AutoFarmRadius
+        ))
+    elseif AutoFarmType == "Y Orbit" then
+        newCFrame = CFrame.new(position + Vector3.new(
+            math.cos(angle) * AutoFarmRadius,
+            0,
+            math.sin(angle) * AutoFarmRadius
+        ))
+    elseif AutoFarmType == "Z Orbit" then
+        newCFrame = CFrame.new(position + Vector3.new(
+            math.cos(angle) * AutoFarmRadius,
+            math.sin(angle) * AutoFarmRadius,
+            0
+        ))
+    elseif AutoFarmType == "Helix" then
+        newCFrame = CFrame.new(position + Vector3.new(
+            math.cos(angle) * AutoFarmRadius,
+            math.sin(time * AutoFarmComplexity) * AutoFarmHeight,
+            math.sin(angle) * AutoFarmRadius
+        ))
+    elseif AutoFarmType == "Figure8" then
+        newCFrame = CFrame.new(position + Vector3.new(
+            math.sin(angle) * AutoFarmRadius,
+            0,
+            math.sin(2 * angle) * (AutoFarmRadius / 2)
+        ))
+    elseif AutoFarmType == "Spiral" then
+        local spiralRadius = AutoFarmRadius * (0.5 + 0.5 * math.sin(time * 0.5))
+        newCFrame = CFrame.new(position + Vector3.new(
+            math.cos(angle) * spiralRadius,
+            (time * 0.5) % AutoFarmHeight,
+            math.sin(angle) * spiralRadius
+        ))
+    elseif AutoFarmType == "Random Orbit" then
+        newCFrame = CFrame.new(position + Vector3.new(
+            math.noise(time * 0.5) * AutoFarmRadius,
+            math.noise(time * 0.5 + 100) * AutoFarmHeight,
+            math.noise(time * 0.5 + 200) * AutoFarmRadius
+        ))
+    end
+
+    if newCFrame then
+        if not (newCFrame.X == 1/0 or newCFrame.Y == 1/0 or newCFrame.Z == 1/0) then
+            rootPart.CFrame = newCFrame
+        end
+    end
+end
+
+local function startAutoFarm()
+    if AutoFarmConnection then
+        AutoFarmConnection:Disconnect()
+        AutoFarmConnection = nil
+    end
+
+    AutoFarmConnection = RunService.Heartbeat:Connect(function()
+        if AutoFarm then
+            local success, err = pcall(autofarm)
+            if not success then
+                if AutoFarmConnection then
+                    AutoFarmConnection:Disconnect()
+                    AutoFarmConnection = nil
+                end
+                if AutoFarm then
+                    task.wait(0.5)
+                    startAutoFarm()
+                end
+            end
+        end
+    end)
+end
+
+ReplicatedStorage.Remotes.DeathBall.OnClientEvent:Connect(function(c, d)
+    if d then
+        deathshit = true
+    else
+        deathshit = false
+    end
+end)
+
+ReplicatedStorage.Remotes.InfinityBall.OnClientEvent:Connect(function(a, b)
+    if b then
+        Infinity = true
+    else
+        Infinity = false
+    end
+end)
+
+ReplicatedStorage.Remotes.TimeHoleHoldBall.OnClientEvent:Connect(function(e, f)
+    if f then
+        timehole = true
+    else
+        timehole = false
+    end
+end)
+
+local Balls = workspace:WaitForChild('Balls')
+local CurrentBall = nil
+local RunTime = workspace:FindFirstChild("Runtime")
+
+local function GetBall()
+    for _, Ball in ipairs(Balls:GetChildren()) do
+        if Ball:FindFirstChild("ff") then
+            return Ball
+        end
+    end
+    return nil
+end
+
+local player10239123 = Players.LocalPlayer
+if not player10239123 then return end
+RunTime.ChildAdded:Connect(function(Object)
+    local Name = Object.Name
+    if getgenv().PhantomV2Detection then
+        if Name == "maxTransmission" or Name == "transmissionpart" then
+            local Weld = Object:FindFirstChildWhichIsA("WeldConstraint")
+            if Weld then
+                local Character = player10239123.Character or player10239123.CharacterAdded:Wait()
+                if Character and Weld.Part1 == Character.HumanoidRootPart then
+                    CurrentBall = GetBall()
+                    Weld:Destroy()
+                    if CurrentBall then
+                        local FocusConnection
+                        FocusConnection = RunService.RenderStepped:Connect(function()
+                            local Highlighted = CurrentBall:GetAttribute("highlighted")
+                            if Highlighted == true then
+                                game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 36
+                                local HumanoidRootPart = Character:FindFirstChild("HumanoidRootPart")
+                                if HumanoidRootPart then
+                                    local PlayerPosition = HumanoidRootPart.Position
+                                    local BallPosition = CurrentBall.Position
+                                    local PlayerToBall = (BallPosition - PlayerPosition).Unit
+                                    game.Players.LocalPlayer.Character.Humanoid:Move(PlayerToBall, false)
+                                end
+                            elseif Highlighted == false then
+                                FocusConnection:Disconnect()
+                                game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 10
+                                game.Players.LocalPlayer.Character.Humanoid:Move(Vector3.new(0, 0, 0), false)
+                                task.delay(3, function()
+                                    game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 36
+                                end)
+                                CurrentBall = nil
+                            end
+                        end)
+                        task.delay(3, function()
+                            if FocusConnection and FocusConnection.Connected then
+                                FocusConnection:Disconnect()
+                                game.Players.LocalPlayer.Character.Humanoid:Move(Vector3.new(0, 0, 0), false)
+                                game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 36
+                                CurrentBall = nil
+                            end
+                        end)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local player11 = game.Players.LocalPlayer
+local PlayerGui = player11:WaitForChild("PlayerGui")
+local playerGui = player11:WaitForChild("PlayerGui")
+local Hotbar = PlayerGui:WaitForChild("Hotbar")
+
+local ParryCD = playerGui.Hotbar.Block.UIGradient
+local AbilityCD = playerGui.Hotbar.Ability.UIGradient
+
+local function isCooldownInEffect1(uigradient)
+    return uigradient.Offset.Y < 0.4
+end
+
+local function isCooldownInEffect2(uigradient)
+    return uigradient.Offset.Y == 0.5
+end
+
+local function cooldownProtection()
+    if isCooldownInEffect1(ParryCD) then
+        game:GetService("ReplicatedStorage").Remotes.AbilityButtonPress:Fire()
+        return true
+    end
+    return false
+end
+
+local function AutoAbility()
+    if isCooldownInEffect2(AbilityCD) then
+        if Player.Character.Abilities["Raging Deflection"].Enabled or Player.Character.Abilities["Rapture"].Enabled or Player.Character.Abilities["Calming Deflection"].Enabled or Player.Character.Abilities["Aerodynamic Slash"].Enabled or Player.Character.Abilities["Fracture"].Enabled or Player.Character.Abilities["Death Slash"].Enabled or Player.Character.Abilities["Flash Counter"].Enabled then
+            Parried = true
+            game:GetService("ReplicatedStorage").Remotes.AbilityButtonPress:Fire()
+            task.wait(2.432)
+            game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("DeathSlashShootActivation"):FireServer(true)
+            return true
+        end
+    end
+    return false
+end
+
+local function LerpRadians(from, to, alpha)
+    return from + ((to - from) * alpha)
+end
+
+local function GetPointer()
+    local mouseLocation = UserInputService:GetMouseLocation()
+    local screenRay = workspace.CurrentCamera:ScreenPointToRay(mouseLocation.X, mouseLocation.Y, 0)
+    return CFrame.lookAt(screenRay.Origin, screenRay.Origin + screenRay.Direction)
+end
+
+function Match.get_ball()
+    for _, v in workspace.Balls:GetChildren() do
+        if v:GetAttribute("realBall") then
+            return v
+        end
+    end
+end
+
+function Match.get_client_ball()
+    for _, v in workspace.Balls:GetChildren() do
+        if not v:GetAttribute("realBall") then
+            return v
+        end
+    end
+end
+
+local Window = Library.new({
+	Title = "Nurysium",
+	Size = BaseSize,
+	Position = UDim2.new(0.5, -BaseSize.X.Offset/2, 0.5, -BaseSize.Y.Offset/2),
+	Keybind = Enum.KeyCode.RightShift
+})
+
+local CombatTab = Window:CreateTab({
+    Name = "Combat",
+    Icon = Icons.Tab
+})
+
+local VisualsTab = Window:CreateTab({
+    Name = "Visuals",
+    Icon = Icons.Tab
+})
+
+local AbilityTab = Window:CreateTab({
+    Name = "Ability",
+    Icon = Icons.Tab
+})
+
+local FarmTab = Window:CreateTab({
+    Name = "Farm",
+    Icon = Icons.Tab
+})
+
+local PlayerTab = Window:CreateTab({
+    Name = "Player",
+    Icon = Icons.Tab
+})
+
+local MiscTab = Window:CreateTab({
+    Name = "Misc",
+    Icon = Icons.Tab
+})
+
+
+local StatsUpdaterConnection
+task.spawn(function()
+    StatsUpdaterConnection = RunService.Heartbeat:Connect(function()
+        local wins, kills, ping = UpdatePlayerStats()
+        
+    end)
+end)
+
+local CombatModule = CombatTab:CreateModule({
+    Name = "Combat",
+    Side = "Left"
+})
+
+CombatModule:AddButton({
+    Name = "Copy Discord Link",
+    Callback = function()
+        setclipboard("https://discord.gg/HaqFnznB5z")
+    end
+})
+
+CombatModule:AddToggle({
+    Name = "Auto Parry",
+    Default = false,
+    Callback = function(v)
+        Settings.AutoParry = v
+    end,
+})
+
+CombatModule:AddToggle({
+    Name = "Auto Spam",
+    Default = false,
+    Callback = function(v)
+        Settings.AutoSpam = v
+    end,
+})
+
+CombatModule:AddToggle({
+    Name = "Manual Spam",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local MauaulSpam = Instance.new("ScreenGui")
+            MauaulSpam.Name = "MauaulSpam"
+            MauaulSpam.Parent = game:GetService("CoreGui") or Player:WaitForChild("PlayerGui")
+            MauaulSpam.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+            MauaulSpam.ResetOnSpawn = false
+
+            local Main = Instance.new("Frame")
+            Main.Name = "Main"
+            Main.Parent = MauaulSpam
+            Main.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            Main.BorderColor3 = Color3.fromRGB(0, 0, 0)
+            Main.BorderSizePixel = 0
+            Main.Position = UDim2.new(0.41414836, 0, 0.404336721, 0)
+            Main.Size = UDim2.new(0.227479532, 0, 0.191326529, 0)
+
+            local UICorner = Instance.new("UICorner")
+            UICorner.Parent = Main
+
+            local IndercantorBlahblah = Instance.new("Frame")
+            IndercantorBlahblah.Name = "IndercantorBlahblah"
+            IndercantorBlahblah.Parent = Main
+            IndercantorBlahblah.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+            IndercantorBlahblah.BorderColor3 = Color3.fromRGB(0, 0, 0)
+            IndercantorBlahblah.BorderSizePixel = 0
+            IndercantorBlahblah.Position = UDim2.new(0.0280000009, 0, 0.0733333305, 0)
+            IndercantorBlahblah.Size = UDim2.new(0.0719999969, 0, 0.119999997, 0)
+
+            local UICorner_2 = Instance.new("UICorner")
+            UICorner_2.CornerRadius = UDim.new(1, 0)
+            UICorner_2.Parent = IndercantorBlahblah
+
+            local UIAspectRatioConstraint = Instance.new("UIAspectRatioConstraint")
+            UIAspectRatioConstraint.Parent = IndercantorBlahblah
+
+            local PC = Instance.new("TextLabel")
+            PC.Name = "PC"
+            PC.Parent = Main
+            PC.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            PC.BackgroundTransparency = 1
+            PC.BorderColor3 = Color3.fromRGB(0, 0, 0)
+            PC.BorderSizePixel = 0
+            PC.Position = UDim2.new(0.547999978, 0, 0.826666653, 0)
+            PC.Size = UDim2.new(0.451999992, 0, 0.173333332, 0)
+            PC.Font = Enum.Font.Unknown
+            PC.Text = "PC: E to spam"
+            PC.TextColor3 = Color3.fromRGB(57, 57, 57)
+            PC.TextScaled = true
+            PC.TextSize = 16
+            PC.TextWrapped = true
+
+            local UITextSizeConstraint = Instance.new("UITextSizeConstraint")
+            UITextSizeConstraint.Parent = PC
+            UITextSizeConstraint.MaxTextSize = 16
+
+            local UIAspectRatioConstraint_2 = Instance.new("UIAspectRatioConstraint")
+            UIAspectRatioConstraint_2.Parent = PC
+            UIAspectRatioConstraint_2.AspectRatio = 4.346
+
+            local IndercanotTextBlah = Instance.new("TextButton")
+            IndercanotTextBlah.Name = "IndercanotTextBlah"
+            IndercanotTextBlah.Parent = Main
+            IndercanotTextBlah.Active = false
+            IndercanotTextBlah.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            IndercanotTextBlah.BackgroundTransparency = 1
+            IndercanotTextBlah.BorderColor3 = Color3.fromRGB(0, 0, 0)
+            IndercanotTextBlah.BorderSizePixel = 0
+            IndercanotTextBlah.Position = UDim2.new(0.164000005, 0, 0.326666653, 0)
+            IndercanotTextBlah.Selectable = false
+            IndercanotTextBlah.Size = UDim2.new(0.667999983, 0, 0.346666664, 0)
+            IndercanotTextBlah.Font = Enum.Font.GothamBold
+            IndercanotTextBlah.Text = "Spam"
+            IndercanotTextBlah.TextColor3 = Color3.fromRGB(255, 255, 255)
+            IndercanotTextBlah.TextScaled = true
+            IndercanotTextBlah.TextSize = 24
+            IndercanotTextBlah.TextWrapped = true
+
+            local UIGradient = Instance.new("UIGradient")
+            UIGradient.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
+                ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 0, 4)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0))
+            })
+            UIGradient.Parent = IndercanotTextBlah
+
+            local UITextSizeConstraint_2 = Instance.new("UITextSizeConstraint")
+            UITextSizeConstraint_2.Parent = IndercanotTextBlah
+            UITextSizeConstraint_2.MaxTextSize = 52
+
+            local UIAspectRatioConstraint_3 = Instance.new("UIAspectRatioConstraint")
+            UIAspectRatioConstraint_3.Parent = IndercanotTextBlah
+            UIAspectRatioConstraint_3.AspectRatio = 3.212
+
+            local UIAspectRatioConstraint_4 = Instance.new("UIAspectRatioConstraint")
+            UIAspectRatioConstraint_4.Parent = Main
+            UIAspectRatioConstraint_4.AspectRatio = 1.667
+
+            local spamConnection
+            local toggleManualSpam = false
+            local manualSpamSpeed = 10
+
+            local function toggleSpam()
+                toggleManualSpam = not toggleManualSpam
+
+                if spamConnection then
+                    spamConnection:Disconnect()
+                    spamConnection = nil
+                end
+
+                if toggleManualSpam then
+                    spamConnection = RunService.PreSimulation:Connect(function()
+                        for _ = 1, manualSpamSpeed do
+                            if not toggleManualSpam then
+                                break
+                            end
+                            local success, err = pcall(function()
+                                Match.perform_parry2()
+                            end)
+                            if not success then
+                                warn("Error in LOL:Parry:", err)
+                            end
+                        end
+                    end)
+                end
+            end
+
+            local button = IndercanotTextBlah
+            local UIGredient = button.UIGradient
+            local NeedToChange = IndercantorBlahblah
+
+            local green_Color = {
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 128)),
+                ColorSequenceKeypoint.new(0.75, Color3.fromRGB(128, 0, 128)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 128))
+            }
+
+            local red_Color = {
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
+                ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 0, 0)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0))
+            }
+
+            local current_Color = red_Color
+            local target_Color = green_Color
+            local is_Green = false
+            local transition = false
+            local transition_Time = 1
+            local start_Time
+
+            local function startColorTransition()
+                transition = true
+                start_Time = tick()
+            end
+
+            RunService.Heartbeat:Connect(function()
+                if transition then
+                    local elapsed = tick() - start_Time
+                    local alpha = math.clamp(elapsed / transition_Time, 0, 1)
+                    local new_Color = {}
+
+                    for i = 1, #current_Color do
+                        local start_Color = current_Color[i].Value
+                        local end_Color = target_Color[i].Value
+                        new_Color[i] = ColorSequenceKeypoint.new(current_Color[i].Time, start_Color:Lerp(end_Color, alpha))
+                    end
+
+                    UIGredient.Color = ColorSequence.new(new_Color)
+
+                    if alpha >= 1 then
+                        transition = false
+                        current_Color, target_Color = target_Color, current_Color
+                    end
+                end
+            end)
+
+            local function toggleColor()
+                if not transition then
+                    is_Green = not is_Green
+
+                    if is_Green then
+                        target_Color = green_Color
+                        NeedToChange.BackgroundColor3 = Color3.new(0, 1, 0)
+                        toggleSpam()
+                    else
+                        target_Color = red_Color
+                        NeedToChange.BackgroundColor3 = Color3.new(1, 0, 0)
+                        toggleSpam()
+                    end
+
+                    startColorTransition()
+                end
+            end
+
+            button.MouseButton1Click:Connect(toggleColor)
+
+            local keyConnection
+            keyConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+                if gameProcessed then return end
+                if input.KeyCode == Enum.KeyCode.E then
+                    toggleColor()
+                end
+            end)
+
+            MauaulSpam.Destroying:Connect(function()
+                if keyConnection then
+                    keyConnection:Disconnect()
+                end
+                if spamConnection then
+                    spamConnection:Disconnect()
+                end
+            end)
+
+            local gui = Main
+            local dragging
+            local dragInput
+            local dragStart
+            local startPos
+
+            local function update(input)
+                local delta = input.Position - dragStart
+                local newPosition = UDim2.new(
+                    startPos.X.Scale,
+                    startPos.X.Offset + delta.X,
+                    startPos.Y.Scale,
+                    startPos.Y.Offset + delta.Y
+                )
+
+                local TweenService = game:GetService("TweenService")
+                local tweenInfo = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                local tween = TweenService:Create(gui, tweenInfo, {Position = newPosition})
+                tween:Play()
+            end
+
+            gui.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or
+                   input.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    dragStart = input.Position
+                    startPos = gui.Position
+
+                    input.Changed:Connect(function()
+                        if input.UserInputState == Enum.UserInputState.End then
+                            dragging = false
+                        end
+                    end)
+                end
+            end)
+
+            gui.InputChanged:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseMovement or
+                   input.UserInputType == Enum.UserInputType.Touch then
+                    dragInput = input
+                end
+            end)
+
+            UserInputService.InputChanged:Connect(function(input)
+                if dragging and input == dragInput then
+                    update(input)
+                end
+            end)
+        else
+            local gui = Player.PlayerGui:FindFirstChild("MauaulSpam") or game.CoreGui:FindFirstChild("MauaulSpam")
+            if gui then
+                gui:Destroy()
+            end
+        end
+    end
+})
+
+local VisualsModule = VisualsTab:CreateModule({
+    Name = "Game",
+    Side = "Left"
+})
+
+VisualsModule:AddToggle({
+    Name = "Parry Range Visualizer",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local visualizer = Instance.new("Part")
+            visualizer.Name = "Visualizer"
+            visualizer.Shape = Enum.PartType.Ball
+            visualizer.Material = Enum.Material.Neon
+            visualizer.Transparency = 0.7
+            visualizer.Anchored = true
+            visualizer.CanCollide = false
+            visualizer.Size = Vector3.zero
+            visualizer.Parent = workspace
+
+            LOL.Connections_Manager["Visualizer"] = RunService.RenderStepped:Connect(function()
+                local char = Player.Character or Player.CharacterAdded:Wait()
+                local primaryPart = char and char.PrimaryPart
+                local ball = LOL:FetchBalls()
+                
+                if not (primaryPart and ball) then
+                    visualizer.Size = Vector3.zero
+                    return
+                end
+                
+                local t = tick() % 5 / 5
+                local color = Color3.fromHSV(t, 1, 1)
+                local target = ball:GetAttribute("target")
+                local isTargetingPlayer = target == Player.Name
+                local velocity = (ball and ball.Velocity.Magnitude) or 0
+                local radius = LOL.Spamming and 35 or math.clamp((velocity / 2.4) + 10, 15, 200)
+                
+                visualizer.Size = Vector3.new(radius, radius, radius)
+                visualizer.CFrame = primaryPart.CFrame
+                visualizer.Color = LOL.Spamming and color or (isTargetingPlayer and Color3.fromRGB(255, 0, 0)) or Color3.fromRGB(255, 255, 255)
+            end)
+        else
+            if LOL.Connections_Manager["Visualizer"] then
+                LOL.Connections_Manager["Visualizer"]:Disconnect()
+                LOL.Connections_Manager["Visualizer"] = nil
+            end
+            local visualizer = workspace:FindFirstChild("Visualizer")
+            if visualizer then visualizer:Destroy() end
+        end
+    end
+})
+
+local CameraLockConnection
+local OriginalCameraSubject
+
+VisualsModule:AddToggle({
+    Name = "Camera Lock",
+    Default = false,
+    Callback = function(state)
+        if CameraLockConnection then
+            CameraLockConnection:Disconnect()
+            CameraLockConnection = nil
+        end
+        
+        if state then
+            local camera = workspace.CurrentCamera
+            OriginalCameraSubject = camera.CameraSubject
+            
+            CameraLockConnection = RunService.RenderStepped:Connect(function()
+                local ball = LOL:FetchBall()
+                if ball and ball:IsDescendantOf(workspace) and ball:GetAttribute("realBall") then
+                    camera.CFrame = CFrame.new(camera.CFrame.Position, ball.Position)
+                end
+            end)
+        elseif OriginalCameraSubject then
+            workspace.CurrentCamera.CameraSubject = OriginalCameraSubject
+            OriginalCameraSubject = nil
+        end
+    end
+})
+
+VisualsModule:AddToggle({
+    Name = "Ball Velocity ESP",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local function updateESP()
+                local balls = LOL:FetchBalls()
+                for _, ball in pairs(balls) do
+                    if ball:FindFirstChild("zoomies") then
+                        local velocity = ball.zoomies.VectorVelocity.Magnitude
+                        local billboard = ball:FindFirstChild("VelocityESP") or Instance.new("BillboardGui")
+                        billboard.Name = "VelocityESP"
+                        billboard.Adornee = ball
+                        billboard.Size = UDim2.new(0, 100, 0, 50)
+                        billboard.StudsOffset = Vector3.new(0, 3, 0)
+                        billboard.AlwaysOnTop = true
+                        billboard.Parent = ball
+
+                        local label = billboard:FindFirstChild("Label") or Instance.new("TextLabel")
+                        label.Name = "Label"
+                        label.Size = UDim2.new(1, 0, 1, 0)
+                        label.BackgroundTransparency = 1
+                        label.Text = "Velocity: " .. math.floor(velocity)
+                        label.TextColor3 = Color3.fromRGB(255, 255, 255)
+                        label.TextStrokeTransparency = 0
+                        label.TextSize = 14
+                        label.Parent = billboard
+                    end
+                end
+            end
+
+            LOL.Connections_Manager["VelocityESP"] = RunService.Heartbeat:Connect(updateESP)
+        else
+            if LOL.Connections_Manager["VelocityESP"] then
+                LOL.Connections_Manager["VelocityESP"]:Disconnect()
+                LOL.Connections_Manager["VelocityESP"] = nil
+            end
+            for _, ball in pairs(workspace:GetDescendants()) do
+                if ball:IsA("BasePart") and ball:FindFirstChild("VelocityESP") then
+                    ball.VelocityESP:Destroy()
+                end
+            end
+        end
+    end
+})
+
+
+LoadEmotes()
+
+VisualsModule:AddDropdown({
+    Name = "Select Emote",
+    Options = GetEmoteList(),
+    Default = "None",
+    Callback = function(value)
+        SelectedEmote = value
+        StopEmote()
+        
+        if value ~= "None" and EmoteStorage[value] then
+            local animator = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid") and Player.Character.Humanoid.Animator
+            if animator then
+                CurrentEmoteTrack = animator:LoadAnimation(EmoteStorage[value])
+                CurrentEmoteTrack:Play()
+            end
+        end
+    end
+})
+
+VisualsModule:AddToggle({
+    Name = "Auto Stop Emote When Moving",
+    Default = true,
+    Callback = function(state)
+        if state then
+            LOL.Connections_Manager["AutoStopEmote"] = RunService.Heartbeat:Connect(function()
+                if not Player.Character or not Player.Character.PrimaryPart then return end
+                
+                local speed = Player.Character.PrimaryPart.AssemblyLinearVelocity.Magnitude
+                if speed > EmoteSpeedThreshold and CurrentEmoteTrack then
+                    StopEmote()
+                end
+            end)
+        else
+            if LOL.Connections_Manager["AutoStopEmote"] then
+                LOL.Connections_Manager["AutoStopEmote"]:Disconnect()
+                LOL.Connections_Manager["AutoStopEmote"] = nil
+            end
+        end
+    end
+})
+
+VisualsModule:AddButton({
+    Name = "Stop Emote",
+    Callback = StopEmote
+})
+
+VisualsModule:AddTextbox({
+    Name = "Skin Changer Input",
+    Default = "",
+    Placeholder = "Enter skin name...",
+    Callback = function(value)
+        _G.config = _G.config or {
+            enabled = false,
+            model = "",
+            anim = "",
+            fx = "",
+            slash = ""
+        }
+        _G.config.model = value
+    end
+})
+
+VisualsModule:AddButton({
+    Name = "Skin Changer Button",
+    Callback = function()
+        local p = Player
+        local rs = ReplicatedStorage
+        local swords = require(
+            rs:WaitForChild("Shared", 9e9)
+              :WaitForChild("ReplicatedInstances", 9e9)
+              :WaitForChild("Swords", 9e9)
+        )
+
+        local ctrl, playFx, lastParry = nil, nil, 0
+
+        _G.getSlash = function(name)
+            local sw = swords:GetSword(name)
+            return (sw and sw.SlashName) or "SlashEffect"
+        end
+
+        _G.setSword = function()
+            if not _G.config.enabled then return end
+
+            setupvalue(rawget(swords, "EquipSwordTo"), 3, false)
+
+            swords:EquipSwordTo(p.Character, _G.config.model)
+
+            if ctrl then
+                ctrl:SetSword(_G.config.anim)
+            end
+        end
+
+        while task.wait() and not ctrl do
+            for _, con in getconnections(rs.Remotes.FireSwordInfo.OnClientEvent) do
+                if con.Function and islclosure(con.Function) then
+                    local up = getupvalues(con.Function)
+                    if #up == 1 and type(up[1]) == "table" then
+                        ctrl = up[1]
+                        break
+                    end
+                end
+            end
+        end
+
+        _G.config.enabled = true
+        _G.config.anim = _G.config.model
+        _G.config.fx   = _G.config.model
+        _G.config.slash = _G.getSlash(_G.config.model)
+
+        pcall(function()
+            _G.setSword()
+        end)
+    end
+})
+
+
+local UniversalModule = VisualsTab:CreateModule({
+    Name = "Universal",
+    Side = "Right"
+})
+
+local OriginalLightingSettings = {
+    FogEnd = nil,
+    FogStart = nil
+}
+
+UniversalModule:AddToggle({
+    Name = "No Fog",
+    Default = false,
+    Callback = function(state)
+        local Lighting = game:GetService("Lighting")
+        if state then
+            OriginalLightingSettings.FogEnd = Lighting.FogEnd
+            OriginalLightingSettings.FogStart = Lighting.FogStart
+            Lighting.FogEnd = 9e9
+            Lighting.FogStart = 9e9
+        else
+            if OriginalLightingSettings.FogEnd then
+                Lighting.FogEnd = OriginalLightingSettings.FogEnd
+            else
+                Lighting.FogEnd = 1000
+            end
+            if OriginalLightingSettings.FogStart then
+                Lighting.FogStart = OriginalLightingSettings.FogStart
+            else
+                Lighting.FogStart = 0
+            end
+        end
+    end
+})
+
+local OriginalRenderSettings = {}
+
+UniversalModule:AddToggle({
+    Name = "Boost FPS",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local Terrain = workspace:FindFirstChildOfClass('Terrain')
+            if Terrain then
+                OriginalRenderSettings.TerrainWaterWaveSize = Terrain.WaterWaveSize
+                OriginalRenderSettings.TerrainWaterWaveSpeed = Terrain.WaterWaveSpeed
+                OriginalRenderSettings.TerrainWaterReflectance = Terrain.WaterReflectance
+                OriginalRenderSettings.TerrainWaterTransparency = Terrain.WaterTransparency
+                
+                Terrain.WaterWaveSize = 0
+                Terrain.WaterWaveSpeed = 0
+                Terrain.WaterReflectance = 0
+                Terrain.WaterTransparency = 1
+            end
+
+            local Lighting = game:GetService("Lighting")
+            OriginalRenderSettings.GlobalShadows = Lighting.GlobalShadows
+            Lighting.GlobalShadows = false
+            
+            OriginalRenderSettings.QualityLevel = settings().Rendering.QualityLevel
+            settings().Rendering.QualityLevel = 1
+
+            for _, v in pairs(game:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    OriginalRenderSettings[v] = {Material = v.Material, Reflectance = v.Reflectance}
+                    v.Material = Enum.Material.Plastic
+                    v.Reflectance = 0
+                elseif v:IsA("Decal") then
+                    OriginalRenderSettings[v] = {Transparency = v.Transparency}
+                    v.Transparency = 1
+                elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
+                    OriginalRenderSettings[v] = {Lifetime = v.Lifetime}
+                    v.Lifetime = NumberRange.new(0)
+                end
+            end
+
+            for _, v in pairs(Lighting:GetDescendants()) do
+                if v:IsA("PostEffect") then
+                    OriginalRenderSettings[v] = {Enabled = v.Enabled}
+                    v.Enabled = false
+                end
+            end
+        else
+            local Terrain = workspace:FindFirstChildOfClass('Terrain')
+            if Terrain and OriginalRenderSettings.TerrainWaterWaveSize then
+                Terrain.WaterWaveSize = OriginalRenderSettings.TerrainWaterWaveSize
+                Terrain.WaterWaveSpeed = OriginalRenderSettings.TerrainWaterWaveSpeed
+                Terrain.WaterReflectance = OriginalRenderSettings.TerrainWaterReflectance
+                Terrain.WaterTransparency = OriginalRenderSettings.TerrainWaterTransparency
+            end
+
+            local Lighting = game:GetService("Lighting")
+            if OriginalRenderSettings.GlobalShadows ~= nil then
+                Lighting.GlobalShadows = OriginalRenderSettings.GlobalShadows
+            end
+            
+            if OriginalRenderSettings.QualityLevel then
+                settings().Rendering.QualityLevel = OriginalRenderSettings.QualityLevel
+            end
+
+            for obj, settings in pairs(OriginalRenderSettings) do
+                if obj:IsA("BasePart") and settings.Material then
+                    obj.Material = settings.Material
+                    obj.Reflectance = settings.Reflectance
+                elseif obj:IsA("Decal") and settings.Transparency then
+                    obj.Transparency = settings.Transparency
+                elseif (obj:IsA("ParticleEmitter") or obj:IsA("Trail")) and settings.Lifetime then
+                    obj.Lifetime = settings.Lifetime
+                elseif obj:IsA("PostEffect") and settings.Enabled ~= nil then
+                    obj.Enabled = settings.Enabled
+                end
+            end
+            OriginalRenderSettings = {}
+        end
+    end
+})
+
+UniversalModule:AddToggle({
+    Name = "Anti AFK",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local vu = game:GetService("VirtualUser")
+            local antiAFKConnection = Player.Idled:Connect(function()
+                vu:CaptureController()
+                vu:ClickButton2(Vector2.new())
+            end)
+            LOL.Connections_Manager["AntiAFK"] = antiAFKConnection
+        else
+            if LOL.Connections_Manager["AntiAFK"] then
+                LOL.Connections_Manager["AntiAFK"]:Disconnect()
+                LOL.Connections_Manager["AntiAFK"] = nil
+            end
+        end
+    end
+})
+
+UniversalModule:AddToggle({
+    Name = "ESP",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local function createESP(player)
+                local character = player.Character
+                if not character then return end
+                
+                local hrp = character:FindFirstChild("HumanoidRootPart")
+                if not hrp then return end
+                
+                local esp = Instance.new("BillboardGui")
+                esp.Name = "ESP"
+                esp.Size = UDim2.new(0, 100, 0, 150)
+                esp.StudsOffset = Vector3.new(0, 3, 0)
+                esp.AlwaysOnTop = true
+                esp.Parent = hrp
+                
+                local nameLabel = Instance.new("TextLabel")
+                nameLabel.Name = "Name"
+                nameLabel.Size = UDim2.new(1, 0, 0, 20)
+                nameLabel.Position = UDim2.new(0, 0, 0, -20)
+                nameLabel.BackgroundTransparency = 1
+                nameLabel.Text = player.Name
+                nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+                nameLabel.TextStrokeTransparency = 0
+                nameLabel.TextSize = 14
+                nameLabel.Parent = esp
+                
+                local box = Instance.new("Frame")
+                box.Name = "Box"
+                box.Size = UDim2.new(1, 0, 0.8, 0)
+                box.Position = UDim2.new(0, 0, 0, 0)
+                box.BackgroundTransparency = 0.7
+                box.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+                box.BorderSizePixel = 2
+                box.BorderColor3 = Color3.fromRGB(255, 255, 255)
+                box.Parent = esp
+            end
+
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= Player then
+                    createESP(player)
+                end
+            end
+
+            LOL.Connections_Manager["ESP"] = Players.PlayerAdded:Connect(function(player)
+                createESP(player)
+            end)
+        else
+            if LOL.Connections_Manager["ESP"] then
+                LOL.Connections_Manager["ESP"]:Disconnect()
+                LOL.Connections_Manager["ESP"] = nil
+            end
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= Player and player.Character then
+                    local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+                    if hrp then
+                        local esp = hrp:FindFirstChild("ESP")
+                        if esp then esp:Destroy() end
+                    end
+                end
+            end
+        end
+    end
+})
+
+
+local PlayerCosmeticsModule = PlayerTab:CreateModule({
+    Name = "Player Cosmetics",
+    Side = "Left"
+})
+
+PlayerCosmeticsModule:AddToggle({
+    Name = "Korblox",
+    Default = false,
+    Callback = function(state)
+        if state then
+            CosmeticsActive = true
+            SaveRightLegProperties(Player.Character)
+            ApplyKorblox(Player.Character)
+            
+            PlayerCosmeticsCleanup.characterAddedConn = Player.CharacterAdded:Connect(function(char)
+                SaveRightLegProperties(char)
+                ApplyKorblox(char)
+            end)
+        else
+            CosmeticsActive = false
+            
+            if PlayerCosmeticsCleanup.characterAddedConn then
+                PlayerCosmeticsCleanup.characterAddedConn:Disconnect()
+                PlayerCosmeticsCleanup.characterAddedConn = nil
+            end
+            
+            RestoreRightLeg(Player.Character)
+            PlayerCosmeticsCleanup = {}
+        end
+    end
+})
+
+PlayerCosmeticsModule:AddToggle({
+    Name = "Headless",
+    Default = false,
+    Callback = function(state)
+        if state then
+            ApplyHeadless(Player.Character)
+            
+            PlayerCosmeticsCleanup.headlessConnection = Player.CharacterAdded:Connect(function(char)
+                task.wait(0.1)
+                ApplyHeadless(char)
+            end)
+        else
+            if PlayerCosmeticsCleanup.headlessConnection then
+                PlayerCosmeticsCleanup.headlessConnection:Disconnect()
+                PlayerCosmeticsCleanup.headlessConnection = nil
+            end
+            
+            local char = Player.Character
+            if char then
+                local head = char:FindFirstChild("Head")
+                if head then
+                    head.Transparency = 0
+                end
+            end
+        end
+    end
+})
+
+
+local SoundModule = MiscTab:CreateModule({
+    Name = "Sound Controller",
+    Side = "Left"
+})
+
+SoundModule:AddToggle({
+    Name = "Enable Music",
+    Default = false,
+    Callback = function(state)
+        if state then
+            if not CurrentSound.IsPlaying then
+                CurrentSound:Play()
+            end
+        else
+            CurrentSound:Stop()
+        end
+    end
+})
+
+SoundModule:AddDropdown({
+    Name = "Select Music",
+    Options = {
+        "Eeyuh",
+        "Sweep", 
+        "Bounce",
+        "Everybody Wants To Rule The World",
+        "Missing Money",
+        "Sour Grapes",
+        "Erwachen",
+        "Grasp the Light",
+        "Beyond the Shadows",
+        "Rise to the Horizon",
+        "Echoes of the Candy Kingdom",
+        "Speed",
+        "Lo-fi Chill A",
+        "Lo-fi Ambient",
+        "Tears in the Rain"
+    },
+    Default = "Eeyuh",
+    Callback = function(value)
+        CurrentSound:Stop()
+        CurrentSound.SoundId = SoundOptions[value]
+        if CurrentSound.IsPlaying then
+            CurrentSound:Play()
+        end
+    end
+})
+
+SoundModule:AddSlider({
+    Name = "Volume",
+    Min = 1,
+    Max = 10,
+    Default = 3,
+    Callback = function(value)
+        CurrentSound.Volume = value
+    end
+})
+
+SoundModule:AddToggle({
+    Name = "Loop",
+    Default = false,
+    Callback = function(state)
+        CurrentSound.Looped = state
+    end
+})
+
+
+local HitSoundsModule = MiscTab:CreateModule({
+    Name = "Hit Sounds",
+    Side = "Right"
+})
+
+HitSoundsModule:AddToggle({
+    Name = "Enable Hit Sounds",
+    Default = false,
+    Callback = function(state)
+        if state then
+            ReplicatedStorage.Remotes.ParrySuccess.OnClientEvent:Connect(function()
+                HitSound:Play()
+            end)
+        end
+    end
+})
+
+HitSoundsModule:AddDropdown({
+    Name = "Hit Sound Type",
+    Options = HitSoundOptions,
+    Default = "Medal",
+    Callback = function(value)
+        if HitSoundIds[value] then
+            HitSound.SoundId = HitSoundIds[value]
+        end
+    end
+})
+
+HitSoundsModule:AddSlider({
+    Name = "Volume",
+    Min = 1,
+    Max = 10,
+    Default = 6,
+    Callback = function(value)
+        HitSound.Volume = value
+    end
+})
+
+
+local SkyboxModule = VisualsTab:CreateModule({
+    Name = "Skybox",
+    Side = "Right"
+})
+
+SkyboxModule:AddToggle({
+    Name = "Custom Skybox",
+    Default = false,
+    Callback = function(state)
+        local Sky = Lighting:FindFirstChildOfClass("Sky")
+        if state then
+            if not Sky then
+                Sky = Instance.new("Sky", Lighting)
+            end
+        else
+            if Sky then
+                local defaultSkybox = SkyboxOptions["Default"]
+                local skyFaces = {"SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp"}
+                
+                for index, face in ipairs(skyFaces) do
+                    Sky[face] = "rbxassetid://" .. defaultSkybox[index]
+                end
+            end
+        end
+    end
+})
+
+SkyboxModule:AddDropdown({
+    Name = "Skybox Type",
+    Options = {
+        "Default",
+        "Vaporwave",
+        "Redshift",
+        "Desert",
+        "DaBaby",
+        "Minecraft",
+        "SpongeBob",
+        "Skibidi",
+        "Blaze",
+        "Pussy Cat",
+        "Among Us",
+        "Space Wave",
+        "Space Wave2",
+        "Turquoise Wave",
+        "Dark Night",
+        "Bright Pink",
+        "White Galaxy",
+        "Blue Galaxy"
+    },
+    Default = "Default",
+    Callback = function(value)
+        local Sky = Lighting:FindFirstChildOfClass("Sky") or Instance.new("Sky", Lighting)
+        local skyboxData = SkyboxOptions[value]
+        
+        if skyboxData then
+            local skyFaces = {"SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt", "SkyboxUp"}
+            for index, face in ipairs(skyFaces) do
+                Sky[face] = "rbxassetid://" .. skyboxData[index]
+            end
+        end
+    end
+})
+
+
+local AbilityModule1 = AbilityTab:CreateModule({
+    Name = "Ability",
+    Side = "Left"
+})
+
+AbilityModule1:AddToggle({
+    Name = "Singularity",
+    Default = false,
+    Callback = function(state)
+        LOL.SingularityD = state
+    end
+})
+
+AbilityModule1:AddToggle({
+    Name = "Infinity",
+    Default = false,
+    Callback = function(state)
+        LOL.InfinityD = state
+    end
+})
+
+AbilityModule1:AddToggle({
+    Name = "Time Hole",
+    Default = false,
+    Callback = function(state)
+        LOL.TimeHoleD = state
+    end
+})
+
+AbilityModule1:AddToggle({
+    Name = "Phantom",
+    Default = false,
+    Callback = function(state)
+        LOL.PhantomD = state
+    end
+})
+
+AbilityModule1:AddToggle({
+    Name = "Slash Of Furry",
+    Default = false,
+    Callback = function(state)
+        LOL.SOFD = state
+    end
+})
+
+AbilityModule1:AddDropdown({
+    Name = "Slash Of Furry Mode",
+    Options = {"Blatant", "Legit"},
+    Default = "Blatant",
+    Callback = function(value)
+        mode = value
+    end
+})
+
+local AbilityModule2 = AbilityTab:CreateModule({
+    Name = "Ability Exploits & Misc",
+    Side = "Right"
+})
+
+AbilityModule2:AddToggle({
+    Name = "Thunder Dash NO CD",
+    Default = false,
+    Callback = function(state)
+        if state then
+            task.spawn(function()
+                while state do
+                    local player = Player
+                    local char = player.Character
+                    if char and char:FindFirstChild("Abilities") then
+                        local abilities = char:FindFirstChild("Abilities")
+                        for _, ability in pairs(abilities:GetChildren()) do
+                            if string.find(string.lower(ability.Name), "thunder") then
+                                local cd = ability:FindFirstChild("Cooldown")
+                                if cd then
+                                    pcall(function() cd.Value = 0 end)
+                                end
+                            end
+                        end
+                    end
+                    task.wait(0.3)
+                end
+            end)
+        end
+    end
+})
+
+AbilityModule2:AddToggle({
+    Name = "Continuity Zero Exploits",
+    Default = false,
+    Callback = function(state)
+        if state then
+            local ContinuityRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("UseContinuityPortal")
+            local old
+            old = hookmetamethod(game, "__namecall", function(self, ...)
+                local method = getnamecallmethod()
+                if state and self == ContinuityRemote and method == "FireServer" then
+                    return old(self,
+                        CFrame.new(9e17, 9e16, 9e15, 9e14, 9e13, 9e12, 9e11, 9e10, 9e9, 9e8, 9e7, 9e6),
+                        Player.Name
+                    )
+                end
+                return old(self, ...)
+            end)
+        end
+    end
+})
+
+AbilityModule2:AddToggle({
+    Name = "Disable Quantum Arena Effect",
+    Default = false,
+    Callback = function(state)
+        if state then
+            for _,v in pairs(workspace:GetDescendants()) do
+                if v:IsA("ParticleEmitter") or v:IsA("Beam") or v:IsA("Trail") then
+                    v.Enabled = false
+                end
+            end
+        else
+            for _,v in pairs(workspace:GetDescendants()) do
+                if v:IsA("ParticleEmitter") or v:IsA("Beam") or v:IsA("Trail") then
+                    v.Enabled = true
+                end
+            end
+        end
+    end
+})
+
+AbilityModule2:AddToggle({
+    Name = "Auto Ability",
+    Default = false,
+    Callback = function(state)
+        LOL.Abil = state
+    end
+})
+
+AbilityModule2:AddToggle({
+    Name = "Cooldown Protection",
+    Default = false,
+    Callback = function(state)
+        LOL.CDP = state
+    end
+})
+
+
+local AIPlayModule = FarmTab:CreateModule({
+    Name = "AI Play",
+    Side = "Left"
+})
+
+AIPlayModule:AddToggle({
+    Name = "AI Play",
+    Default = false,
+    Callback = function(state)
+        AIPlaying = state
+        
+        if AIPlaying then
+            if AICoroutine then
+                task.cancel(AICoroutine)
+            end
+            AICoroutine = task.spawn(runAI)
+        elseif AICoroutine then
+            task.cancel(AICoroutine)
+            AICoroutine = nil
+        end
+    end
+})
+
+AIPlayModule:AddSlider({
+    Name = "Jump Interval",
+    Min = 1,
+    Max = 10,
+    Default = 5,
+    Increment = 1,
+    Callback = function(value)
+        AICooldowns.jump = value
+    end
+})
+
+local AutoFarmModule = FarmTab:CreateModule({
+    Name = "Auto Farm",
+    Side = "Right"
+})
+
+AutoFarmModule:AddToggle({
+    Name = "Auto Farm",
+    Default = false,
+    Callback = function(state)
+        AutoFarm = state
+        if AutoFarm then
+            startAutoFarm()
+        elseif AutoFarmConnection then
+            AutoFarmConnection:Disconnect()
+            AutoFarmConnection = nil
+        end
+    end
+})
+
+AutoFarmModule:AddDropdown({
+    Name = "Auto Farm Mode",
+    Options = {"UnderBall", "X Orbit", "Y Orbit", "Z Orbit", "Helix", "Figure8", "Spiral", "Random Orbit"},
+    Default = "Random Orbit",
+    Callback = function(selected)
+        AutoFarmType = selected
+    end
+})
+
+AutoFarmModule:AddSlider({
+    Name = "Orbit Speed",
+    Min = 1,
+    Max = 20,
+    Default = 5,
+    Increment = 1,
+    Callback = function(value)
+        AutoFarmOrbit = value
+    end
+})
+
+AutoFarmModule:AddSlider({
+    Name = "Orbit Radius",
+    Min = 5,
+    Max = 50,
+    Default = 20,
+    Increment = 1,
+    Callback = function(value)
+        AutoFarmRadius = value
+    end
+})
+
+AutoFarmModule:AddSlider({
+    Name = "Complexity",
+    Min = 1,
+    Max = 10,
+    Default = 1,
+    Increment = 1,
+    Callback = function(value)
+        AutoFarmComplexity = value
+    end
+})
+
+
+local PlayerCustomModule = PlayerTab:CreateModule({
+    Name = "Player Customization",
+    Side = "Right"
+})
+
+PlayerCustomModule:AddToggle({
+    Name = "Strafe",
+    Default = false,
+    Callback = function(state)
+        if state then
+            LOL.Connections_Manager["Strafe"] = RunService.Heartbeat:Connect(function()
+                local character = Player.Character
+                if character and character:FindFirstChild("Humanoid") then
+                    local humanoid = character.Humanoid
+                    humanoid.WalkSpeed = LOL.Config.wss
+                end
+            end)
+        else
+            if LOL.Connections_Manager["Strafe"] then
+                LOL.Connections_Manager["Strafe"]:Disconnect()
+                LOL.Connections_Manager["Strafe"] = nil
+            end
+            local character = Player.Character
+            if character and character:FindFirstChild("Humanoid") then
+                character.Humanoid.WalkSpeed = 36
+            end
+        end
+    end
+})
+
+PlayerCustomModule:AddSlider({
+    Name = "Strafe Speed",
+    Min = 16,
+    Max = 150,
+    Default = 36,
+    Increment = 1,
+    Callback = function(value)
+        LOL.Config.wss = value
+    end
+})
+
+PlayerCustomModule:AddToggle({
+    Name = "Protection (Anti-Cheat)",
+    Default = false,
+    Callback = function(state)
+        if state then
+			local target = CoreGui:FindFirstChild(originalName)
+			if target then
+				local newName = "\\" .. HttpService:GenerateGUID(false):gsub("-", ""):sub(1, 12)
+				target.Name = newName
+				currentName = newName
+			end
+		else
+			currentName = originalName
+		end
+	end
+})
+
+PlayerCustomModule:AddToggle({
+    Name = "Custom FOV",
+    Default = false,
+    Callback = function(state)
+        if state then
+            LOL.Connections_Manager["CustomFOV"] = RunService.RenderStepped:Connect(function()
+                workspace.CurrentCamera.FieldOfView = LOL.Config.fc
+            end)
+        else
+            if LOL.Connections_Manager["CustomFOV"] then
+                LOL.Connections_Manager["CustomFOV"]:Disconnect()
+                LOL.Connections_Manager["CustomFOV"] = nil
+            end
+            workspace.CurrentCamera.FieldOfView = 70
+        end
+    end
+})
+
+PlayerCustomModule:AddSlider({
+    Name = "FOV Value",
+    Min = 30,
+    Max = 120,
+    Default = 70,
+    Increment = 1,
+    Callback = function(value)
+        LOL.Config.fc = value
+        if LOL.Config.f then
+            workspace.CurrentCamera.FieldOfView = value
+        end
+    end
+})
+
+PlayerCustomModule:AddToggle({
+    Name = "Custom Gravity",
+    Default = false,
+    Callback = function(state)
+        if state then
+            workspace.Gravity = 200
+        else
+            workspace.Gravity = 196.2
+        end
+    end
+})
+
+PlayerCustomModule:AddSlider({
+    Name = "Gravity Value",
+    Min = 0,
+    Max = 196.2,
+    Default = 196.2,
+    Increment = 1,
+    Callback = function(value)
+        if workspace.Gravity ~= 196.2 then
+            workspace.Gravity = value
+        end
+    end
+})
+
+local Semi_immortal = {
+    WalkableSemiImmortal = {},
+    state = {
+        enabled = false,
+        notify = false,
+        heartbeatConnection = nil
+    },
+    desyncData = {
+        originalCFrame = nil,
+        originalVelocity = nil
+    },
+    cache = {
+        character = nil,
+        hrp = nil,
+        head = nil,
+        headOffset = Vector3.new(0, 0, 0),
+        aliveFolder = nil
+    },
+    hooks = {
+        oldIndex = nil
+    },
+    constants = {
+        emptyCFrame = CFrame.new(),
+        radius = 25,
+        baseHeight = 5,
+        riseHeight = 30,
+        cycleSpeed = 11.9,
+        velocity = Vector3.new(1, 1, 1)
+    }
+}
+
+local function updateCache()
+    local character = LocalPlayer.Character
+    if character ~= Semi_immortal.cache.character then
+        Semi_immortal.cache.character = character
+        if character then
+            local hrp = character:FindFirstChild("HumanoidRootPart")
+            Semi_immortal.cache.hrp = hrp
+            Semi_immortal.cache.head = character:FindFirstChild("Head")
+            if hrp then
+                Semi_immortal.cache.aliveFolder = workspace:FindFirstChild("Alive")
+                Semi_immortal.cache.headOffset = Vector3.new(0, hrp.Size.Y * 0.5 + 0.5, 0)
+            else
+                Semi_immortal.cache.aliveFolder = nil
+                Semi_immortal.cache.headOffset = Vector3.new(0, 0, 0)
+            end
+        else
+            Semi_immortal.cache.hrp = nil
+            Semi_immortal.cache.head = nil
+            Semi_immortal.cache.aliveFolder = nil
+            Semi_immortal.cache.headOffset = Vector3.new(0, 0, 0)
+        end
+    end
+end
+
+local function isInAliveFolder()
+    return Semi_immortal.cache.aliveFolder and Semi_immortal.cache.character and Semi_immortal.cache.character.Parent == Semi_immortal.cache.aliveFolder
+end
+
+local function calculateOrbitPosition(hrp)
+    local angle = math.random(-2147483647, 2147483647) * 1000
+    local cycle = math.floor(tick() * Semi_immortal.constants.cycleSpeed) % 2
+    local yOffset = cycle == 0 and 0 or Semi_immortal.constants.riseHeight
+
+    local pos = hrp.Position
+    local yBase = pos.Y - hrp.Size.Y * 0.5 + Semi_immortal.constants.baseHeight + yOffset
+
+    return CFrame.new(
+        pos.X + math.cos(angle) * Semi_immortal.constants.radius,
+        yBase,
+        pos.Z + math.sin(angle) * Semi_immortal.constants.radius
+    )
+end
+
+local function performDesync()
+    updateCache()
+
+    if not Semi_immortal.state.enabled or not Semi_immortal.cache.hrp or not isInAliveFolder() then
+        return
+    end
+
+    local hrp = Semi_immortal.cache.hrp
+    Semi_immortal.desyncData.originalCFrame = hrp.CFrame
+    Semi_immortal.desyncData.originalVelocity = hrp.AssemblyLinearVelocity
+
+    hrp.CFrame = calculateOrbitPosition(hrp)
+    hrp.AssemblyLinearVelocity = Semi_immortal.constants.velocity
+
+    RunService.RenderStepped:Wait()
+
+    hrp.CFrame = Semi_immortal.desyncData.originalCFrame
+    hrp.AssemblyLinearVelocity = Semi_immortal.desyncData.originalVelocity
+end
+
+function Semi_immortal.WalkableSemiImmortal.toggle(enabled)
+    if Semi_immortal.state.enabled == enabled then return end
+
+    Semi_immortal.state.enabled = enabled
+    getgenv().Walkablesemiimortal = enabled
+
+    if enabled then
+        if not Semi_immortal.state.heartbeatConnection then
+            Semi_immortal.state.heartbeatConnection = RunService.Heartbeat:Connect(performDesync)
+        end
+    else
+        if Semi_immortal.state.heartbeatConnection then
+            Semi_immortal.state.heartbeatConnection:Disconnect()
+            Semi_immortal.state.heartbeatConnection = nil
+        end
+        Semi_immortal.desyncData.originalCFrame = nil
+        Semi_immortal.desyncData.originalVelocity = nil
+    end
+end
+
+function Semi_immortal.WalkableSemiImmortal.setNotify(enabled)
+    Semi_immortal.state.notify = enabled
+    getgenv().WalkablesemiimortalNotify = enabled
+end
+
+function Semi_immortal.WalkableSemiImmortal.setRadius(value)
+    Semi_immortal.constants.radius = value
+end
+
+function Semi_immortal.WalkableSemiImmortal.setHeight(value)
+    Semi_immortal.constants.riseHeight = value
+end
+
+LocalPlayer.CharacterRemoving:Connect(function()
+    Semi_immortal.cache.character = nil
+    Semi_immortal.cache.hrp = nil
+    Semi_immortal.cache.head = nil
+    Semi_immortal.cache.aliveFolder = nil
+end)
+
+Semi_immortal.hooks.oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
+    if not Semi_immortal.state.enabled or checkcaller() or key ~= "CFrame" or not Semi_immortal.cache.hrp or not isInAliveFolder() then
+        return Semi_immortal.hooks.oldIndex(self, key)
+    end
+
+    if self == Semi_immortal.cache.hrp then
+        return Semi_immortal.desyncData.originalCFrame or Semi_immortal.constants.emptyCFrame
+    elseif self == Semi_immortal.cache.head and Semi_immortal.desyncData.originalCFrame then
+        return Semi_immortal.desyncData.originalCFrame + Semi_immortal.cache.headOffset
+    end
+
+    return Semi_immortal.hooks.oldIndex(self, key)
+end))
+
+PlayerCustomModule:AddToggle({
+    Name = "Semi-immortal [Too Blatant]",
+    Default = false,
+    Callback = Semi_immortal.WalkableSemiImmortal.toggle
+})
+
+
+
+function Match.get_parry_remote()
+    local services = {Services.AnimationFromVideoCreatorService, Services.AdService}
+    for _, service in services do
+        local remoteEvent = service:FindFirstChildOfClass("RemoteEvent")
+        if remoteEvent and remoteEvent.Name:find("\n") then
+            Match.ball.properties.parry_remote = remoteEvent
+            return
+        end
+    end
+end
+
+Match.get_parry_remote()
+
+function Playuh.get_aim_entity()
+    local closestEntity, highestDot = nil, -math.huge
+    local cameraLook = workspace.CurrentCamera.CFrame.LookVector
+    for _, playerModel in workspace.Alive:GetChildren() do
+        if playerModel and playerModel.Name ~= LocalPlayer.Name then
+            local hrp = playerModel:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local direction = (hrp.Position - workspace.CurrentCamera.CFrame.Position).Unit
+                local dot = cameraLook:Dot(direction)
+                if dot > highestDot then
+                    highestDot = dot
+                    closestEntity = playerModel
+                end
+            end
+        end
+    end
+    return closestEntity
+end
+
+function Playuh.get_closest_player_to_cursor()
+    local closestPlayer, highestDot = nil, -math.huge
+    local pointer = GetPointer()
+    for _, playerModel in workspace.Alive:GetChildren() do
+        if playerModel ~= LocalPlayer.Character and playerModel.Parent == workspace.Alive then
+            local direction = (playerModel.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Unit
+            local dot = pointer.LookVector:Dot(direction)
+            if dot > highestDot then
+                highestDot = dot
+                closestPlayer = playerModel
+            end
+        end
+    end
+    return closestPlayer
+end
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+if not LocalPlayer.Character then
+    LocalPlayer.CharacterAdded:Wait()
+end
+local Alive = workspace:FindFirstChild("Alive") or workspace:WaitForChild("Alive")
+local Runtime = workspace.Runtime
+local PF = nil
+local SC = nil
+if ReplicatedStorage:FindFirstChild("Controllers") then
+    for _, child in ipairs(ReplicatedStorage.Controllers:GetChildren()) do
+        if child.Name:match("^SwordsController%s*$") then
+            SC = child
+        end
+    end
+end
+if LocalPlayer.PlayerGui:FindFirstChild("Hotbar") and LocalPlayer.PlayerGui.Hotbar:FindFirstChild("Block") then
+    for _, v in next, getconnections(LocalPlayer.PlayerGui.Hotbar.Block.Activated) do
+        if SC and getfenv(v.Function).script == SC then
+            PF = v.Function
+            break
+        end
+    end
+end
+
+local BlockFire
+for _, conn in pairs(getconnections(game:GetService("Players").LocalPlayer.PlayerGui.Hotbar.Block.Activated)) do
+    if SC and getfenv(conn.Function).script == SC then
+        BlockFire = function() conn:Fire() end
+        break
+    end
+end
+
+function Match.perform_parry()
+    local props = Match.ball.properties
+    if props.cooldown and not props.auto_spam then return end
+    props.parries = props.parries + 1
+    props.last_hit = tick()
+    if not props.auto_spam then
+        Match.perform_grab_animation()
+        props.cooldown = true
+    end
+    if BlockFire then BlockFire() end
+    task.delay(HitDelayCheck, function()
+        if props.parries > 0 then
+            props.parries = props.parries - 1
+        end
+    end)
+end
+
+local Remote = {
+    Camera = Workspace.CurrentCamera,
+    hookedRemotes = {},
+    originalMetatables = {},
+    revertedRemotes = {}
+}
+
+function Remote.isValidRemoteArgs(args)
+    return #args == 7
+        and type(args[2]) == "string"
+        and type(args[3]) == "number"
+        and typeof(args[4]) == "CFrame"
+        and type(args[5]) == "table"
+        and type(args[6]) == "table"
+        and type(args[7]) == "boolean"
+end
+
+function Remote.getPlayerClosestToCursor()
+    local camera = Workspace.CurrentCamera
+    if not camera then return nil end
+
+    local success, mousePos = pcall(function()
+        return UserInputService:GetMouseLocation()
+    end)
+    if not success or not Alive then return nil end
+
+    local ray = camera:ScreenPointToRay(mousePos.X, mousePos.Y)
+    local lookDir = ray.Direction.Unit
+
+    local bestChar = nil
+    local bestDot = -2
+
+    for _, char in ipairs(Alive:GetChildren()) do
+        if char == LocalPlayer.Character then continue end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local toChar = (hrp.Position - camera.CFrame.Position).Unit
+            local dot = lookDir:Dot(toChar)
+            if dot > bestDot then
+                bestDot = dot
+                bestChar = char
+            end
+        end
+    end
+
+    return bestChar
+end
+
+local Selected_Parry_Type = "Random"
+
+function Remote.getParryCFrame()
+    local camera = Workspace.CurrentCamera
+    local char = LocalPlayer.Character
+    if not camera or not char then return CFrame.identity end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return camera.CFrame end
+    local targetChar = Remote.getPlayerClosestToCursor()
+    local baseLookAt = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+        and targetChar.HumanoidRootPart.Position
+        or (hrp.Position + camera.CFrame.LookVector * 100)
+    local baseCFrame = CFrame.lookAt(hrp.Position, baseLookAt)
+    if Selected_Parry_Type == "Random" then
+        return CFrame.new(
+            hrp.Position,
+            Vector3.new(
+                math.random(-3000, 3000),
+                math.random(-3000, 3000),
+                math.random(-3000, 3000)
+            )
+        )
+    elseif Selected_Parry_Type == "Up" then
+        return CFrame.new(hrp.Position, baseLookAt + Vector3.new(0, 1000, 0))
+    elseif Selected_Parry_Type == "Right" then
+        return CFrame.new(hrp.Position, baseLookAt + baseCFrame.RightVector * 1000)
+    elseif Selected_Parry_Type == "Left" then
+        return CFrame.new(hrp.Position, baseLookAt - baseCFrame.RightVector * 1000)
+    elseif Selected_Parry_Type == "Backwards" then
+        return CFrame.new(hrp.Position, baseLookAt - baseCFrame.LookVector * 1000)
+    else
+        return CFrame.new(hrp.Position, baseLookAt)
+    end
+end
+
+function Remote.hookRemote(remote)
+    if Remote.hookedRemotes[remote] then return end
+    Remote.hookedRemotes[remote] = true
+
+    local meta = getrawmetatable(remote)
+    if not meta or not meta.__index then return end
+
+    if Remote.originalMetatables[meta] then return end
+    Remote.originalMetatables[meta] = true
+
+    setreadonly(meta, false)
+    local oldIndex = meta.__index
+
+    meta.__index = newcclosure(function(self, key)
+        local isFire = (key == "FireServer" and self:IsA("RemoteEvent"))
+        local isInvoke = (key == "InvokeServer" and self:IsA("RemoteFunction"))
+
+        if not (isFire or isInvoke) then
+            return oldIndex(self, key)
+        end
+
+        return function(_, ...)
+            local args = {...}
+            if Remote.isValidRemoteArgs(args) then
+                args[4] = Remote.getParryCFrame()
+            end
+            if Remote.isValidRemoteArgs(args) and not Remote.revertedRemotes[self] then
+                Remote.revertedRemotes[self] = args
+                local success, json = pcall(function()
+                    return game:GetService("HttpService"):JSONEncode({
+                        RemoteName = self.Name,
+                        RemoteType = self.ClassName,
+                        Args = args
+                    })
+                end)
+                if success then
+                    print("ball")
+                else
+                    warn("Failed to encode remote call for:", self.Name)
+                end
+            end
+
+            return oldIndex(self, key)(_, unpack(args))
+        end
+    end)
+
+    setreadonly(meta, true)
+end
+
+function Remote.restoreRemotes()
+    for remote, _ in pairs(Remote.revertedRemotes) do
+        if Remote.originalMetatables[getmetatable(remote)] then
+            local meta = getrawmetatable(remote)
+            setreadonly(meta, false)
+            meta.__index = nil
+            setreadonly(meta, true)
+        end
+    end
+    Remote.revertedRemotes = {}
+end
+
+function Remote.Check()
+    local hrp = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if hrp and hrp:FindFirstChild("SingularityCape") then
+        return false
+    end
+    return true
+end
+
+function Match.perform_parry2()
+    local props = Match.ball.properties
+    if props.cooldown and not props.auto_spam then
+        return
+    end
+    props.parries = props.parries + 1
+    props.last_hit = tick()
+    if not props.auto_spam then
+        Match.perform_grab_animation()
+        props.cooldown = true
+    end
+    if not Remote.Check() then
+        return
+    end
+    local success, mouse = pcall(function()
+        return UserInputService:GetMouseLocation()
+    end)
+    if not success then
+        return
+    end
+    local vec2_mouse = { mouse.X, mouse.Y }
+    local is_mobile = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+    local event_data = {}
+    if Alive then
+        for _, entity in pairs(Alive:GetChildren()) do
+            if entity.PrimaryPart then
+                local success2, screen_point = pcall(function()
+                    return workspace.CurrentCamera:WorldToScreenPoint(entity.PrimaryPart.Position)
+                end)
+
+                if success2 then
+                    event_data[entity.Name] = screen_point
+                end
+            end
+        end
+    end
+    local final_aim_target
+    if is_mobile then
+        local viewport = workspace.CurrentCamera.ViewportSize
+        final_aim_target = { viewport.X / 2, viewport.Y / 2 }
+    else
+        final_aim_target = vec2_mouse
+    end
+    if not Match.hasUsedVIM then
+        local VIM = game:GetService("VirtualInputManager")
+        VIM:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+        VIM:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        Match.hasUsedVIM = true
+    else
+        for remote, originalArgs in pairs(Remote.revertedRemotes) do
+            if not Remote.isValidRemoteArgs(originalArgs) then
+                continue
+            end
+            local newArgs = {
+                originalArgs[1],
+                originalArgs[2],
+                originalArgs[3],
+                Remote.getParryCFrame(),
+                event_data,
+                final_aim_target,
+                originalArgs[7]
+            }
+            if remote:IsA("RemoteEvent") then
+                remote:FireServer(unpack(newArgs))
+            elseif remote:IsA("RemoteFunction") then
+                remote:InvokeServer(unpack(newArgs))
+            end
+        end
+        task.delay(HitDelayCheck, function()
+            if props.parries > 0 then
+                props.parries -= 1
+            end
+        end)
+    end
+end
+
+-- Initial hook setup
+for _, remote in pairs(game.ReplicatedStorage:GetChildren()) do
+    if remote:IsA("RemoteEvent") or remote:IsA("RemoteFunction") then
+        Remote.hookRemote(remote)
+    end
+end
+
+game.ReplicatedStorage.ChildAdded:Connect(function(child)
+    if child:IsA("RemoteEvent") or child:IsA("RemoteFunction") then
+        Remote.hookRemote(child)
+    end
+end)
+
+
+function Match.perform_grab_animation()
+    local equippedSword = Playuh.Entity.properties.sword
+    if not equippedSword or equippedSword == "Titan Blade" then return end
+    local grabParryAnim = ReplicatedStorage.Shared.SwordAPI.Collection.Default:FindFirstChild("GrabParry")
+    if not grabParryAnim then return end
+    local swordData = ReplicatedStorage.Shared.ReplicatedInstances.Swords.GetSword:Invoke(equippedSword)
+    if not swordData or not swordData.AnimationType then return end
+    local playerChar = LocalPlayer.Character
+    if not playerChar or not playerChar:FindFirstChild("Humanoid") then return end
+    local swordModel = ReplicatedStorage.Shared.SwordAPI.Collection:FindFirstChild(swordData.AnimationType)
+    if swordModel then
+        local anim = swordModel:FindFirstChild("GrabParry") or swordModel:FindFirstChild("Grab")
+        if anim then
+            grabParryAnim = anim
+            if anim.Name == "Grab" then
+                
+            end
+        end
+    end
+    Playuh.properties.grab_animation = playerChar.Humanoid:LoadAnimation(grabParryAnim)
+    Playuh.properties.grab_animation:Play()
+    
+end
+
+function Match.reset()
+    local props = Match.ball.properties
+    props.is_curved = false
+    props.auto_spam = false
+    props.cooldown = false
+    props.maximum_speed = 0
+    props.parries = 0
+    Match.entity_properties.server_position = Vector3.zero
+    Match.target.current = nil
+    Match.target.from = nil
+end
+
+local function calculate_speed_threshold(speed)
+    if speed < 300 then
+        return 15, 1.2
+    elseif speed < 600 then
+        local reduction = speed < 450 and 16 or 17
+        local time_divisor = speed < 450 and 1.21 or 1.335
+        return reduction, time_divisor
+    elseif speed < 1000 then
+        return 17, 1.335
+    elseif speed < 1500 then
+        return 19, 1.5
+    else
+        return 20, 1.5
+    end
+end
+
+local function should_anticurve()
+    local props = Match.ball.properties
+    local speed = props.speed or props.velocity.Magnitude
+    if speed <= 160 then
+        return false
+    end
+    local ping = Playuh.Entity.properties.ping or 50
+    local reach_time = props.distance / (speed + 0.01)
+    if reach_time > (ping / 10) then
+        local threshold_reduction, time_divisor = calculate_speed_threshold(speed)
+        props.Ball_Distance_Threshold = math.max(
+            (props.Ball_Distance_Threshold or 30) - threshold_reduction,
+            threshold_reduction
+        )
+        if props.distance < props.Ball_Distance_Threshold then
+            return false
+        end
+        if (tick() - (props.Curving or 0)) < (reach_time / time_divisor) then
+            return true
+        end
+    end
+    return false
+end
+
+function Match.is_curved()
+    local target = Match.target.current
+    if not target then return false end
+    local props = Match.ball.properties
+    local targetName = target.Name
+    if target.PrimaryPart:FindFirstChild("MaxShield") and targetName ~= LocalPlayer.Name and props.distance < 50 then
+        return false
+    end
+    if Match.ball.ball_itself:FindFirstChild("TimeHole1") and targetName ~= LocalPlayer.Name and props.distance < 100 then
+        props.auto_spam = false
+        return false
+    end
+    if Match.ball.ball_itself:FindFirstChild("WEMAZOOKIEGO") and targetName ~= LocalPlayer.Name and props.distance < 100 then
+        return false
+    end
+    if Match.ball.ball_itself:FindFirstChild("At2") and props.speed <= 0 then
+        return true
+    end
+    local aeroVFX = Match.ball.ball_itself:FindFirstChild("AeroDynamicSlashVFX")
+    if aeroVFX then
+        Debris:AddItem(aeroVFX, 0)
+        props.auto_spam = false
+        props.aero_dynamic_time = tick()
+    end
+    local tornado = workspace.Runtime:FindFirstChild("Tornado")
+    if tornado and props.distance > 5 then
+        local tornadoTime = tornado:GetAttribute("TornadoTime") or 1
+        if (tick() - (props.aero_dynamic_time or 0)) < (tornadoTime + 0.314159) then
+            return true
+        end
+    end
+    if not props.hell_hook_completed and targetName == LocalPlayer.Name and props.distance > (5 - math.random()) then
+        return true
+    end
+    if should_anticurve() then
+        return true
+    end
+    local predictedPos = props.position + (props.velocity * (props.distance / (props.maximum_speed or 1000)))
+    local lastCurvePos = props.last_curve_position or props.position
+    local dirChange = (predictedPos - lastCurvePos).Unit
+    local velDirection = props.velocity.Unit:Dot(dirChange)
+    local angleDelta = math.acos(math.clamp(velDirection, -1, 1))
+    local speedFactor = math.min(props.speed / 100, 40)
+    local dotFactor = 40.046 * math.max(props.dot or 0, 0)
+    local ping = Playuh.Entity.properties.ping or 50
+    local travelTime = (props.distance / (props.velocity.Magnitude + 0.01)) - (ping / 1000)
+    local curveThreshold = (15 - math.min(props.distance / 1000, 15)) + dotFactor + speedFactor
+    if props.maximum_speed > 100 and travelTime > (ping / 10) then
+        curveThreshold = math.max(curveThreshold - 15, 15)
+    end
+    if props.distance < curveThreshold then 
+        return false 
+    end
+    if angleDelta > (0.5 + (props.speed / 310)) then
+        props.auto_spam = false
+        return true
+    end
+    if (props.lerp_radians or 0) < 0.018 then
+        props.last_curve_position = props.position
+        props.last_warping = tick()
+    end
+    if (tick() - (props.last_warping or 0)) < (travelTime / 1.5) then
+        return true
+    end
+    props.last_curve_position = props.position
+    return (props.dot or 0) < ((props.ParryDuration or 0.5) - (ping / 950))
+end
+
+Match.lastTargetFrom = Match.lastTargetFrom or nil
+
+function Match.is_spam(ballState)
+    if not Settings.AutoSpam or not Match.target.current then
+        ballState.parries = 0
+        return false
+    end
+
+    if Match.target.from ~= LocalPlayer.Character then
+        if Match.lastTargetFrom and Match.lastTargetFrom ~= Match.target.from then
+            Match.lastTargetFrom = Match.target.from
+            ballState.parries = 0
+            return false
+        end
+        Match.lastTargetFrom = Match.target.from
+    else
+        Match.lastTargetFrom = nil
+    end
+
+    if tick() - ballState.last_hit > 2.0 then
+        ballState.parries = 0
+    end
+
+    if ballState.parries < 3 then return false end
+
+    local ping = Playuh.Entity.properties.ping
+    local spamThreshold = (ballState.spam_accuracy / 3.5) + (ping / 80)
+    local props = Match.ball.properties
+    local travelTime = (props.distance / props.maximum_speed) - (ping / 1000)
+
+    if (tick() - ballState.last_hit) > 0.8 and ballState.entity_distance > spamThreshold and ballState.parries < 3 then
+        ballState.parries = 3
+        return false
+    end
+    if props.lerp_radians > 0.028 then
+        if ballState.parries < 4 then ballState.parries = 3 end
+        return false
+    end
+    if (tick() - props.last_warping) < (travelTime / 1.3) and ballState.entity_distance > spamThreshold and ballState.parries < 4 then
+        if ballState.parries < 4 then ballState.parries = 1 end
+        return false
+    end
+    if math.abs(ballState.speed - ballState.old_speed) < 5.2 and ballState.entity_distance > spamThreshold and ballState.speed < 60 and ballState.parries < 3 then
+        if ballState.parries < 4 then ballState.parries = 2 end
+        return false
+    end
+    if ballState.speed < 10 then
+        ballState.parries = 3
+        return false
+    end
+    if ballState.maximum_speed < ballState.speed and ballState.entity_distance > spamThreshold then
+        ballState.parries = 3
+        return false
+    end
+    if ballState.entity_distance > ballState.range and ballState.entity_distance > spamThreshold then
+        if ballState.parries < 4 then ballState.parries = 2 end
+        return false
+    end
+    if ballState.ball_distance > ballState.range and ballState.entity_distance > spamThreshold then
+        if ballState.parries < 5 then ballState.parries = 2 end
+        return false
+    end
+    if ballState.last_position_distance > ballState.spam_accuracy and ballState.entity_distance > spamThreshold then
+        if ballState.parries < 5 then ballState.parries = 2 end
+        return false
+    end
+    if ballState.ball_distance > ballState.spam_accuracy and ballState.ball_distance > spamThreshold then
+        if ballState.parries < 5 then ballState.parries = 2 end
+        return false
+    end
+    if ballState.entity_distance > ballState.spam_accuracy and ballState.entity_distance > (spamThreshold - math.pi) then
+        if ballState.parries < 5 then ballState.parries = 2 end
+        return false
+    end
+
+    return true
+end
+
+RunService:BindToRenderStep("server position simulation", 1, function()
+    local char = LocalPlayer.Character
+    if char and char.PrimaryPart then
+        task.delay(GameStats.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000, function()
+            if char and char.PrimaryPart then
+                Playuh.Entity.properties.server_position = char.PrimaryPart.Position
+            end
+        end)
+    end
+end)
+
+Services.NetworkClient:SetOutgoingKBPSLimit(math.huge)
+Match.SettingModule = CombatTab:CreateModule({
+    Name = "Setting",
+    Side = "Right"
+})
+
+
+Match.SettingModule:AddDropdown({
+    Name = "Curve Direction",
+    Options = {
+        "Camera", "Random", "Straight",
+        "Backwards", "Up", "Right", "Left", "Backwards" 
+    },
+    Default = "Random",
+    Callback = function(selected)
+        Selected_Parry_Type = selected
+    end
+})
+
+
+RunService.PreSimulation:Connect(function()
+    local char = LocalPlayer.Character
+    if not char or not char.PrimaryPart then return end
+    local props = Playuh.Entity.properties
+    props.sword = char:GetAttribute("CurrentlyEquippedSword")
+    props.ping = GameStats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    props.velocity = char.PrimaryPart.AssemblyLinearVelocity
+    props.speed = props.velocity.Magnitude
+    props.is_moving = props.speed > 25
+end)
+
+Match.ball.ball_itself = Match.get_ball()
+Match.ball.client_ball_itself = Match.get_client_ball()
+
+RunService.PreSimulation:Connect(function()
+    local ballEntity = Match.ball.ball_itself
+    if not ballEntity then return end
+    local props = Match.ball.properties
+    props.position = ballEntity.Position
+    props.velocity = ballEntity.AssemblyLinearVelocity
+    local zoomies = ballEntity:FindFirstChild("zoomies")
+    if zoomies then
+        props.velocity = zoomies.VectorVelocity
+    end
+    props.distance = (Playuh.Entity.properties.server_position - props.position).Magnitude
+    props.speed = props.velocity.Magnitude
+    props.direction = (Playuh.Entity.properties.server_position - props.position).Unit
+    props.dot = props.direction:Dot(props.velocity.Unit)
+    props.radians = math.rad(math.asin(props.dot))
+    props.lerp_radians = LerpRadians(props.lerp_radians, props.radians, 0.8)
+    if props.lerp_radians ~= props.lerp_radians then
+        props.lerp_radians = 0.027
+    end
+    props.maximum_speed = math.max(props.speed, props.maximum_speed)
+    Match.target.aim = (not UserInputService.TouchEnabled and Playuh.get_closest_player_to_cursor()) or Playuh.get_aim_entity()
+    local targetAttr = ballEntity:GetAttribute("target")
+    if targetAttr then
+        Match.target.current = workspace.Alive:FindFirstChild(targetAttr)
+    end
+    local fromAttr = ballEntity:GetAttribute("from")
+    if fromAttr then
+        Match.target.from = workspace.Alive:FindFirstChild(fromAttr)
+    end
+    if Match.target.current and Match.target.current.Name == LocalPlayer.Name then
+        props.rotation = Match.target.aim.PrimaryPart.Position
+        return
+    end
+    if not Match.target.current then return end
+    local targetPos = Match.target.current.PrimaryPart.Position
+    local targetVel = Match.target.current.PrimaryPart.AssemblyLinearVelocity
+    local entityProps = Match.entity_properties
+    entityProps.server_position = targetPos
+    entityProps.velocity = targetVel
+    entityProps.distance = LocalPlayer:DistanceFromCharacter(targetPos)
+    entityProps.direction = (Playuh.Entity.properties.server_position - targetPos).Unit
+    entityProps.speed = targetVel.Magnitude
+    entityProps.is_moving = targetVel.Magnitude > 0.1
+    entityProps.dot = entityProps.is_moving and math.max(entityProps.direction:Dot(targetVel.Unit), 0) or 0
+end)
+
+ReplicatedStorage.Remotes.PlrHellHooked.OnClientEvent:Connect(function(recall)
+    Match.ball.properties.hell_hook_completed = recall.Name ~= LocalPlayer.Name
+end)
+
+ReplicatedStorage.Remotes.PlrHellHookCompleted.OnClientEvent:Connect(function()
+    Match.ball.properties.hell_hook_completed = true
+end)
+
+LocalPlayer.Idled:Connect(function()
+    VUser:CaptureController()
+    VUser:ClickButton2(Vector2.zero)
+end)
+
+Match.ModRoles = {"content creator", "contributor", "trial qa", "tester", "mod"}
+Players.PlayerAdded:Connect(function(player)
+    if not Settings.ModDetection then return end
+    local role = tostring(player:GetRoleInGroup(12836673)):lower()
+    if table.find(Match.ModRoles, role) then
+        game:Shutdown()
+    end
+end)
+
+Match.isBallOnGame = false
+workspace.Balls.ChildRemoved:Connect(function(v)
+    Match.isBallOnGame = false
+    if v == Match.ball.ball_itself then
+        Match.ball.ball_itself = nil
+        Match.ball.client_ball_itself = nil
+        Match.reset()
+    end
+end)
+
+workspace.Balls.ChildAdded:Connect(function()
+    if Match.isBallOnGame then return end
+    isBallOnGame = true
+    local props = Match.ball.properties
+    props.respawn_time = tick()
+    Match.ball.ball_itself = Match.get_ball()
+    Match.ball.client_ball_itself = Match.get_client_ball()
+    Match.ball.ball_itself:GetAttributeChangedSignal("target"):Connect(function()
+        local target = Match.ball.ball_itself:GetAttribute("target")
+        if target == LocalPlayer.Name then
+            props.cooldown = false
+            return
+        end
+        props.cooldown = false
+        props.old_speed = props.speed
+        props.last_position = props.position
+        props.parries = props.parries + 1
+        task.delay(1, function()
+            if props.parries > 0 then
+                props.parries = props.parries - 1
+            end
+        end)
+    end)
+end)
+
+RunService.PreSimulation:Connect(
+    function()
+        if not Match.ball.properties.auto_spam then
+            return
+        end
+        local Multiplier = 1.1 
+        for _ = 1, Settings.MaxHits * Multiplier do
+            Match.perform_parry2()
+        end
+    end
+)
+
+ReplicatedStorage.Remotes.ParrySuccessAll.OnClientEvent:Connect(function(ball, hitEntity)
+    if hitEntity.Parent and hitEntity.Parent ~= LocalPlayer.Character then
+        if hitEntity.Parent.Parent ~= workspace.Alive then return end
+        Match.ball.properties.cooldown = false
+    end
+    if Match.ball.properties.auto_spam then
+        local Multiplier = 1.1 
+        for _ = 1, Settings.MaxHits * Multiplier do
+            Match.perform_parry2()
+        end
+    end
+end)
+
+ReplicatedStorage.Remotes.ParrySuccess.OnClientEvent:Connect(function()
+    if LocalPlayer.Character.Parent ~= workspace.Alive then return end
+    if not Playuh.properties.grab_animation then return end
+    Playuh.properties.grab_animation:Stop()
+    if Match.ball.properties.auto_spam then
+        local Multiplier = 1.1 
+        for _ = 1, Settings.MaxHits * Multiplier do
+            Match.perform_parry2()
+        end
+    end
+end)
+
+
+Connections_Manager['auto_parry'] = RunService.PostSimulation:Connect(function()
+        if not Settings.AutoParry then
+            Match.reset()
+            return
+        end
+        local char = LocalPlayer.Character
+        if not char or char.Parent == workspace.Dead then
+            Match.reset()
+            return
+        end
+        if not Match.ball.ball_itself then
+            return
+        end
+        local props = Match.ball.properties
+        props.is_curved = Match.is_curved()
+        local ping = Playuh.Entity.properties.ping
+        local baseAccuracy = 0.51
+        local distanceFactor = baseAccuracy * (1 / (Match.entity_properties.distance + 0.01)) * 1000
+        local pingFactor = math.clamp(ping / 10, 10, 16)
+        local spamAccuracy = math.min(distanceFactor + (props.speed / 8.4), 7 + distanceFactor) + pingFactor
+        local parryBaseRange = (props.maximum_speed / 15) + pingFactor
+        if Playuh.Entity.properties.is_moving then
+            parryBaseRange = parryBaseRange * 0.8
+        end
+        if ping >= 190 then
+            parryBaseRange = parryBaseRange * (3.2 + (ping / 1000))
+        end
+        props.spam_range = pingFactor + math.min(distanceFactor + (props.speed / 2.3), 7 + distanceFactor)
+        props.parry_range = ((parryBaseRange * 1.16) + pingFactor + props.speed) / MinRange
+        if Playuh.Entity.properties.sword == "Titan Blade" then
+            props.parry_range = props.parry_range + 11
+            props.spam_range = props.spam_range + 2
+        end
+        local lastPosDistance = LocalPlayer:DistanceFromCharacter(props.last_position)
+        if props.auto_spam and Match.target.current then
+            props.auto_spam =
+                Match.is_spam(
+                {
+                    speed = props.speed,
+                    spam_accuracy = spamAccuracy,
+                    parries = props.parries,
+                    ball_speed = props.speed,
+                    range = props.spam_range / (3.15 - (pingFactor / 10)),
+                    last_hit = props.last_hit,
+                    ball_distance = props.distance,
+                    maximum_speed = props.maximum_speed,
+                    old_speed = props.old_speed,
+                    entity_distance = Match.entity_properties.distance,
+                    last_position_distance = lastPosDistance
+                }
+            )
+        end
+        if props.auto_spam then
+            return
+        end
+        if Match.target.current and Match.target.current.Name == LocalPlayer.Name then
+            props.auto_spam =
+                Match.is_spam(
+                {
+                    speed = props.speed,
+                    spam_accuracy = spamAccuracy,
+                    parries = props.parries,
+                    ball_speed = props.speed,
+                    range = props.spam_range,
+                    last_hit = props.last_hit,
+                    ball_distance = props.distance,
+                    maximum_speed = props.maximum_speed,
+                    old_speed = props.old_speed,
+                    entity_distance = Match.entity_properties.distance,
+                    last_position_distance = lastPosDistance
+                }
+            )
+        end
+        if props.is_curved then
+            return
+        end
+        if
+            props.distance > props.parry_range and props.distance > parryBaseRange and
+                props.distance > (props.parry_range * (1 + (ping / 1000))) and
+                props.distance > (parryBaseRange * (1 + (ping / 1000)))
+         then
+            return
+        end
+        
+        if Match.target.current and Match.target.current ~= LocalPlayer.Character then
+            return
+        end
+        
+        if char.PrimaryPart:FindFirstChild("SingularityCape") then
+            print("Singularity Detected")
+            return
+        end
+        
+        if getgenv().InfinityDetection and Infinity then
+            print("Infinity Detected")
+            return
+        end
+        
+        if getgenv().DeathSlashDetection and DeathBall then
+            print("Death Slash Detected")
+            return
+        end
+        
+        if getgenv().TimeHoleDetection and TimeHole then
+           print("Time Hole Detected")
+           return
+        end
+                    
+        if Settings.ParryMode == "Legit" then
+            if props.distance <= 10 and Match.entity_properties.distance <= 50 then
+                if math.random(1, 2) == 1 then
+                    Match.perform_parry2()
+                end
+            end
+            if props.maximum_speed >= 250 then
+                parryBaseRange = parryBaseRange * 1.2
+            end
+        end
+        props.last_sphere_location = props.position
+        Match.perform_parry2()
+        repeat
+            RunService.PreSimulation:Wait()
+        until (tick() - props.last_hit) > (1 - (pingFactor / 100))
+        props.cooldown = false
+    end
+) 
+if Settings.WalkToBall then
+    wait(3)
+    walkConnection = RunService.Heartbeat:Connect(function()
+        if not Settings.WalkToBall then
+            return
+        end
+        local char = LocalPlayer.Character
+        if not char then return end
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local rootPart = char:FindFirstChild("HumanoidRootPart")
+        if not humanoid or not rootPart or humanoid.Health <= 0 then
+            return
+        end
+        local ball = Match.get_ball()
+        if not ball then
+            humanoid:Move(Vector3.zero)
+            return
+        end
+        local distance = (ball.Position - rootPart.Position).Magnitude
+        if distance <= Settings.WalkDistance then
+            humanoid:Move(Vector3.zero)
+            return
+        end
+        local direction = (ball.Position - rootPart.Position).Unit
+        humanoid:MoveTo(
+            rootPart.Position +
+            direction * math.min(distance - Settings.WalkDistance, humanoid.WalkSpeed * 0.1)
+        )
+    end)
+end
+
+return Library 
